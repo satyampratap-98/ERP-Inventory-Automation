@@ -1,0 +1,6 @@
+id,item,qty_(items),item_uom,rate_(items),item_code_(items),stock_uom,balance_qty
+BOM-Pen Drive-001,Pen Drive,1,Nos,50,NAND Flash Memory Chip,Nos,10000
+BOM-Pen Drive-001,Pen Drive,1,Nos,25,Plastic/Metal Casing,Nos,11000
+BOM-Pen Drive-001,Pen Drive,2,grams,10,Solder Paste,grams,25000
+BOM-Pen Drive-001,Pen Drive,1,set,15,Packaging Material,set,19800
+BOM-Pen Drive-001,Pen Drive,10,Nos,45,SMD Resistors/Capacitors,Nos,75000

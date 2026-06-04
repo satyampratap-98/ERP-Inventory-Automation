@@ -1,0 +1,16 @@
+supplier,item_code_(items),rate,delivery
+Akash infra,NAND Flash Memory Chip,50,15.0
+Akash infra,Packaging Material,15,13.875
+Akash infra,Plastic/Metal Casing,25,13.4
+Akash infra,SMD Resistors/Capacitors,45,17.867924528301888
+Akash infra,Solder Paste,10,19.58823529411765
+kuldeep cons.,NAND Flash Memory Chip,45,20.5
+kuldeep cons.,Packaging Material,10,16.5
+kuldeep cons.,Plastic/Metal Casing,20,18.166666666666668
+kuldeep cons.,SMD Resistors/Capacitors,45,16.29268292682927
+kuldeep cons.,Solder Paste,15,19.8125
+sahu infra,NAND Flash Memory Chip,55,15.0
+sahu infra,Packaging Material,10,15.538461538461538
+sahu infra,Plastic/Metal Casing,30,17.75
+sahu infra,SMD Resistors/Capacitors,50,18.27906976744186
+sahu infra,Solder Paste,10,17.23076923076923

@@ -1,0 +1,2442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory BOM Calculator</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<style>
+:root {
+  --bg:      #0b0d12;
+  --surface: #11141c;
+  --card:    #181c28;
+  --border:  #252a3a;
+  --accent:  #00e5ff;
+  --accent2: #ff6b35;
+  --green:   #00d49a;
+  --yellow:  #ffd166;
+  --red:     #ff4757;
+  --text:    #dde1ee;
+  --muted:   #8892aa;
+  --mono:    'IBM Plex Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:var(--bg); color:var(--text); font-family:var(--sans); min-height:100vh; }
+
+/* HEADER */
+header {
+  background:var(--surface);
+  border-bottom:2px solid var(--accent);
+  padding:14px 32px;
+  display:flex; align-items:center; gap:16px;
+  position:sticky; top:0; z-index:100;
+}
+header h1 { font-family:var(--mono); font-size:15px; font-weight:600; color:var(--accent); letter-spacing:.08em; text-transform:uppercase; }
+
+/* CONTROL BAR */
+.control-bar {
+  background:var(--surface);
+  border-bottom:1px solid var(--border);
+  padding:20px 32px;
+  display:flex; align-items:flex-end; gap:32px; flex-wrap:wrap;
+}
+.ctrl { display:flex; flex-direction:column; gap:7px; }
+.ctrl label { font-family:var(--mono); font-size:11px; color:var(--accent); letter-spacing:.1em; text-transform:uppercase; font-weight:600; }
+.input-row { display:flex; align-items:center; gap:10px; }
+input[type=number], input[type=date] {
+  background:var(--card); border:1px solid var(--border);
+  color:var(--text); font-family:var(--mono); font-size:13px;
+  padding:9px 13px; border-radius:5px; outline:none;
+  transition:border-color .2s; width:155px;
+}
+input[type=number]:focus, input[type=date]:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(0,229,255,.1); }
+input[type=range] {
+  -webkit-appearance:none; width:200px; height:4px;
+  background:var(--border); border-radius:2px; outline:none; cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:16px; height:16px;
+  background:var(--accent); border-radius:50%;
+}
+.range-val { font-family:var(--mono); font-size:13px; color:var(--accent); min-width:60px; }
+
+/* EXPECTED DATE BADGE shown inline in control bar */
+.exp-date-badge {
+  display:flex; flex-direction:column; gap:7px;
+}
+.exp-date-badge label { font-family:var(--mono); font-size:11px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; font-weight:600; }
+.exp-date-val {
+  font-family:var(--mono); font-size:13px;
+  background:var(--card); border:1px solid var(--border);
+  padding:9px 14px; border-radius:5px; min-width:155px;
+  color:var(--text); display:inline-block;
+}
+.exp-date-val.feasible  { color:var(--green); border-color:rgba(0,212,154,.3); }
+.exp-date-val.infeasible { color:var(--red);  border-color:rgba(255,71,87,.3); background:rgba(255,71,87,.05); }
+
+/* LAYOUT */
+.main { padding:28px 32px; display:flex; flex-direction:column; gap:32px; }
+
+/* SECTION TITLE */
+.sec-title {
+  font-family:var(--mono); font-size:12px; font-weight:600; color:var(--accent);
+  letter-spacing:.1em; text-transform:uppercase;
+  padding-bottom:10px; border-bottom:2px solid rgba(0,229,255,.2);
+  display:flex; align-items:center; gap:10px; margin-bottom:16px;
+  margin-top: 16px;
+  margin-left: 16px;
+}
+.sec-title .badge-sm {
+  background:rgba(0,229,255,.08); border:1px solid rgba(0,229,255,.2);
+  color:var(--accent); font-size:10px; padding:2px 9px; border-radius:3px;
+}
+
+/* SUMMARY TABLE */
+.snapshot-wrap {
+  background:var(--card); border:1px solid var(--border); border-radius:8px; overflow:hidden;
+}
+#summary-table-wrap table thead th {
+  background:rgba(0,229,255,.06); font-family:var(--mono); font-size:11px; font-weight:700;
+  color:var(--accent); letter-spacing:.1em; text-transform:uppercase;
+  padding:12px 18px; text-align:left; border-bottom:2px solid rgba(0,229,255,.2);
+}
+#summary-table-wrap tbody tr { border-bottom:1px solid var(--border); }
+#summary-table-wrap tbody tr:last-child { border-bottom:none; }
+#summary-table-wrap tbody tr:hover { background:rgba(255,255,255,.02); }
+#summary-table-wrap tbody td { padding:13px 18px; }
+.snap-label {
+  font-family:var(--mono); font-size:11px; color:#ffffff;
+  letter-spacing:.07em; text-transform:uppercase; font-weight:600;
+  width:220px;
+}
+.snap-val { font-family:var(--mono); font-size:15px; font-weight:700; line-height:1.2; color:var(--text); }
+.snap-val.accent { color:var(--accent); }
+.snap-val.green  { color:var(--green); }
+.snap-val.yellow { color:var(--yellow); }
+.snap-val.red    { color:var(--red); }
+.snap-val.orange { color:var(--accent2); }
+
+/* SUPPLIER GROUPED */
+.sup-group-header td {
+  background:rgba(0,229,255,.06); border-top:2px solid rgba(0,229,255,.15);
+  font-family:var(--sans); font-size:13px; font-weight:700; color:var(--accent);
+  padding:10px 14px;
+}
+.sup-sub-row td:first-child { padding-left:30px; color:var(--muted); font-size:11px; }
+
+/* TABLES */
+.tbl-wrap { background:var(--card); border:1px solid var(--border); border-radius:8px; overflow-x:auto; }
+
+/* CUSTOM SCROLLBAR */
+.tbl-wrap::-webkit-scrollbar { height:6px; }
+.tbl-wrap::-webkit-scrollbar-track { background:var(--surface); border-radius:0 0 8px 8px; }
+.tbl-wrap::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, var(--accent), #007acc);
+  border-radius:3px;
+}
+.tbl-wrap::-webkit-scrollbar-thumb:hover { background: linear-gradient(90deg, #33ecff, var(--accent)); }
+.tbl-wrap { scrollbar-width:thin; scrollbar-color: var(--accent) var(--surface); }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+thead th {
+  background:var(--surface); font-family:var(--mono); font-size:10px; font-weight:700;
+  color:#c0c8e0; letter-spacing:.07em; text-transform:uppercase;
+  padding:12px 14px; text-align:left; border-bottom:2px solid var(--border); white-space:nowrap;
+}
+thead th .ex { display:block; font-size:8px; color:rgba(0,229,255,.3); font-weight:400; margin-top:2px; }
+tbody tr { border-bottom:1px solid rgba(37,42,56,.6); transition:background .12s; }
+tbody tr:last-child { border-bottom:none; }
+tbody tr:hover { background:rgba(255,255,255,.025); }
+tbody td { padding:10px 14px; font-family:var(--mono); font-size:12px; color:var(--text); white-space:nowrap; }
+td.name { font-family:var(--sans); font-size:13px; font-weight:500; max-width:200px; overflow:hidden; text-overflow:ellipsis; color:#eef0f8; }
+tfoot td { padding:10px 14px; font-family:var(--mono); font-size:12px; font-weight:600; background:var(--surface); border-top:1px solid var(--border); }
+
+/* RISK BADGES */
+.badge { display:inline-block; font-family:var(--mono); font-size:10px; font-weight:600; padding:3px 8px; border-radius:3px; letter-spacing:.04em; text-transform:uppercase; }
+.badge.ok       { background:rgba(0,212,154,.12); color:var(--green);  border:1px solid rgba(0,212,154,.3); }
+.badge.low      { background:rgba(255,209,102,.12); color:var(--yellow); border:1px solid rgba(255,209,102,.3); }
+.badge.critical { background:rgba(255,107,53,.12);  color:var(--accent2); border:1px solid rgba(255,107,53,.3); }
+.badge.reorder  { background:rgba(255,71,87,.12);   color:var(--red);   border:1px solid rgba(255,71,87,.3); }
+.badge.check    { background:rgba(107,114,128,.12); color:var(--muted); border:1px solid rgba(107,114,128,.3); }
+
+/* COLORS */
+.pos  { color:var(--green); }
+.neg  { color:var(--red); }
+.warn { color:var(--yellow); }
+
+/* PROGRESS */
+.prog { display:flex; align-items:center; gap:8px; }
+.prog-bg { flex:1; height:6px; background:var(--border); border-radius:3px; overflow:hidden; min-width:60px; }
+.prog-fill { height:100%; border-radius:3px; transition:width .4s ease, background .3s; }
+.prog-pct { font-family:var(--mono); font-size:10px; min-width:36px; text-align:right; }
+
+/* CLICKABLE SUMMARY CELLS */
+.snap-clickable { cursor:pointer; transition:background .15s; position:relative; }
+.snap-clickable:hover { background:rgba(0,229,255,.07); }
+.snap-clickable::after {
+  content:'↗'; position:absolute; top:8px; right:10px;
+  font-size:10px; color:rgba(0,229,255,.4); font-family:var(--mono);
+}
+
+/* COLUMN HIGHLIGHT */
+td.col-highlight { background:rgba(0,229,255,.09) !important; }
+th.col-highlight { background:rgba(0,229,255,.18) !important; color:var(--accent) !important; }
+
+/* TFOOT TOTAL ROW */
+tfoot.total-row td {
+  padding:11px 14px; font-family:var(--mono); font-size:12px; font-weight:700;
+  background:rgba(0,229,255,.06); border-top:2px solid rgba(0,229,255,.25);
+  color:var(--accent);
+}
+
+
+/* DELIVERY HEATMAP */
+.deli-cell { font-family:var(--mono); font-size:11px; text-align:center; }
+.deli-fast   { background:rgba(0,212,154,.15);  color:var(--green);  border:1px solid rgba(0,212,154,.3); border-radius:3px; padding:3px 7px; display:inline-block; }
+.deli-medium { background:rgba(255,209,102,.12); color:var(--yellow); border:1px solid rgba(255,209,102,.3); border-radius:3px; padding:3px 7px; display:inline-block; }
+.deli-slow   { background:rgba(255,71,87,.12);   color:var(--red);   border:1px solid rgba(255,71,87,.3);  border-radius:3px; padding:3px 7px; display:inline-block; }
+
+/* NEXT ORDER TENT COST COLUMN HIGHLIGHT */
+td.no-tent-highlight { background:rgba(255,209,102,.13) !important; }
+th.no-tent-highlight { background:rgba(255,209,102,.22) !important; color:var(--yellow) !important; }
+
+/* TOTAL TENT COST CHIP IN NEXT ORDER PLANNING - clickable */
+#no-total-cost-wrap {
+  cursor:pointer;
+  padding:6px 10px;
+  border-radius:6px;
+  transition:background .15s;
+  position:relative;
+}
+#no-total-cost-wrap:hover { background:rgba(255,209,102,.1); }
+
+/* REORDER QTY CLICKABLE CELL */
+td.reorder-clickable {
+  cursor:pointer;
+  transition:background .15s;
+}
+td.reorder-clickable:hover { background:rgba(0,229,255,.08) !important; }
+td.reorder-clickable .reorder-hint {
+  font-size:9px; color:rgba(0,229,255,.5); margin-left:5px;
+  font-family:var(--mono); vertical-align:middle;
+}
+
+/* SUPPLIER POPUP MODAL */
+#sup-modal-overlay {
+  display:none; position:fixed; inset:0; z-index:500;
+  background:rgba(0,0,0,.6); backdrop-filter:blur(4px);
+  align-items:center; justify-content:center;
+}
+#sup-modal-overlay.open { display:flex; }
+#sup-modal {
+  background:var(--card); border:1px solid var(--accent);
+  border-radius:10px; min-width:440px; max-width:580px; width:92%;
+  box-shadow:0 8px 40px rgba(0,229,255,.18), 0 2px 16px rgba(0,0,0,.7);
+  overflow:hidden; animation:modalIn .18s ease;
+}
+@keyframes modalIn {
+  from { opacity:0; transform:translateY(-12px) scale(.97); }
+  to   { opacity:1; transform:translateY(0) scale(1); }
+}
+#sup-modal-header {
+  background:rgba(0,229,255,.07); border-bottom:1px solid rgba(0,229,255,.2);
+  padding:14px 20px; display:flex; align-items:center; justify-content:space-between;
+}
+#sup-modal-title {
+  font-family:var(--mono); font-size:11px; font-weight:700;
+  color:var(--accent); letter-spacing:.1em; text-transform:uppercase;
+  display:flex; align-items:center; gap:8px;
+}
+#sup-modal-close {
+  background:none; border:none; color:var(--muted); font-size:20px;
+  cursor:pointer; line-height:1; padding:2px 7px; border-radius:4px;
+  transition:color .15s, background .15s;
+}
+#sup-modal-close:hover { color:var(--text); background:rgba(255,255,255,.07); }
+#sup-modal-reorder-info {
+  padding:10px 20px 0;
+  font-family:var(--mono); font-size:11px; color:var(--muted);
+}
+#sup-modal-reorder-info strong { color:var(--yellow); }
+#sup-modal-body { padding:14px 20px 20px; display:flex; gap:14px; flex-wrap:wrap; }
+.sup-card {
+  flex:1; min-width:180px;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:8px; padding:14px 16px;
+}
+.sup-card.fastest { border-color:rgba(0,212,154,.35); }
+.sup-card.cheapest { border-color:rgba(0,229,255,.35); }
+.sup-card-label {
+  font-family:var(--mono); font-size:9px; font-weight:700;
+  letter-spacing:.12em; text-transform:uppercase; margin-bottom:6px;
+}
+.sup-card.fastest .sup-card-label { color:var(--green); }
+.sup-card.cheapest .sup-card-label { color:var(--accent); }
+.sup-card-icon { font-size:16px; margin-bottom:4px; display:block; }
+.sup-card-name {
+  font-family:var(--sans); font-size:14px; font-weight:600;
+  color:var(--text); margin-bottom:8px;
+}
+.sup-card-stat { display:flex; flex-direction:column; gap:2px; margin-top:4px; }
+.sup-card-stat .lbl { font-family:var(--mono); font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+.sup-card-stat .val { font-family:var(--mono); font-size:13px; font-weight:700; }
+#sup-modal-all { padding:0 20px 16px; }
+#sup-modal-all table { font-size:11px; }
+#sup-modal-all thead th {
+  background:rgba(0,229,255,.05); font-size:9px; padding:7px 10px;
+  color:var(--muted); border-bottom:1px solid var(--border);
+}
+#sup-modal-all tbody td { padding:7px 10px; border-bottom:1px solid rgba(37,42,56,.4); }
+#sup-modal-all tbody tr:last-child td { border-bottom:none; }
+
+/* SCROLL HIGHLIGHT FLASH */
+@keyframes rowFlash {
+  0%   { background:rgba(0,229,255,.3); }
+  100% { background:rgba(0,229,255,.06); }
+}
+.flash { animation:rowFlash 1.6s ease-out forwards; }
+
+/* ── INVENTORY OVERRIDE PANEL ───────────────────────────────────── */
+#inv-override-panel {
+  background:var(--card); border:1px solid var(--border);
+  border-radius:8px; overflow:hidden; margin-top:0;
+}
+#inv-override-panel .inv-panel-header {
+  background:rgba(255,107,53,.07); border-bottom:1px solid rgba(255,107,53,.25);
+  padding:12px 18px; display:flex; align-items:center; justify-content:space-between;
+  cursor:pointer; user-select:none;
+}
+#inv-override-panel .inv-panel-title {
+  font-family:var(--mono); font-size:11px; font-weight:700;
+  color:var(--accent2); letter-spacing:.1em; text-transform:uppercase;
+  display:flex; align-items:center; gap:10px;
+}
+#inv-override-panel .inv-panel-body { padding:14px 18px 18px; }
+.inv-override-table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+.inv-override-table th {
+  font-family:var(--mono); font-size:10px; color:var(--muted);
+  text-transform:uppercase; letter-spacing:.07em;
+  padding:8px 12px; border-bottom:1px solid var(--border); text-align:left;
+  background:rgba(255,255,255,.02);
+}
+.inv-override-table td { padding:7px 12px; border-bottom:1px solid rgba(37,42,56,.5); }
+.inv-override-table tr:last-child td { border-bottom:none; }
+.inv-override-table tr:hover td { background:rgba(255,107,53,.04); }
+.inv-ovr-code { font-family:var(--sans); font-size:12px; font-weight:500; color:#eef0f8; }
+.inv-ovr-orig { font-family:var(--mono); font-size:11px; color:var(--muted); }
+.inv-ovr-input {
+  background:var(--surface); border:1px solid var(--border);
+  color:var(--text); font-family:var(--mono); font-size:12px;
+  padding:5px 9px; border-radius:4px; width:120px; outline:none;
+  transition:border-color .2s;
+}
+.inv-ovr-input:focus { border-color:var(--accent2); box-shadow:0 0 0 2px rgba(255,107,53,.12); }
+.inv-ovr-delta {
+  font-family:var(--mono); font-size:11px; font-weight:700;
+  min-width:70px; display:inline-block;
+}
+.inv-ovr-delta.neg { color:var(--red); }
+.inv-ovr-delta.pos { color:var(--green); }
+.inv-ovr-delta.neu { color:var(--muted); }
+#inv-ovr-apply-btn {
+  margin-top:14px; background:var(--accent2); color:#fff;
+  font-family:var(--mono); font-size:11px; font-weight:700;
+  border:none; border-radius:5px; padding:9px 22px;
+  cursor:pointer; letter-spacing:.07em; text-transform:uppercase;
+  transition:opacity .2s;
+}
+#inv-ovr-apply-btn:hover { opacity:.85; }
+#inv-ovr-reset-btn {
+  margin-top:14px; margin-left:10px;
+  background:transparent; color:var(--muted);
+  font-family:var(--mono); font-size:11px; font-weight:600;
+  border:1px solid var(--border); border-radius:5px; padding:9px 18px;
+  cursor:pointer; letter-spacing:.07em; text-transform:uppercase;
+  transition:color .2s, border-color .2s;
+}
+#inv-ovr-reset-btn:hover { color:var(--text); border-color:var(--muted); }
+.inv-ovr-result-bar {
+  display:flex; gap:28px; flex-wrap:wrap;
+  padding:12px 16px; margin-top:14px;
+  background:rgba(255,107,53,.06); border:1px solid rgba(255,107,53,.2);
+  border-radius:6px;
+}
+.inv-ovr-result-bar .orb-item { display:flex; flex-direction:column; gap:3px; }
+.inv-ovr-result-bar .orb-lbl { font-family:var(--mono); font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+.inv-ovr-result-bar .orb-val { font-family:var(--mono); font-size:15px; font-weight:700; }
+#inv-ovr-active-badge {
+  display:none; background:rgba(255,107,53,.2); border:1px solid rgba(255,107,53,.5);
+  color:var(--accent2); font-family:var(--mono); font-size:10px; font-weight:700;
+  padding:3px 10px; border-radius:3px; letter-spacing:.06em; text-transform:uppercase;
+  animation:pulse 1.5s ease-in-out infinite;
+}
+#inv-ovr-active-badge.visible { display:inline-block; }
+@keyframes pulse {
+  0%,100% { opacity:1; } 50% { opacity:.5; }
+}
+
+/* TOAST */
+#toast {
+  position:fixed; bottom:24px; right:24px; z-index:999;
+  background:var(--green); color:#000; font-family:var(--mono); font-size:11px; font-weight:600;
+  padding:10px 18px; border-radius:4px; opacity:0; pointer-events:none;
+  transition:opacity .3s;
+}
+#toast.show { opacity:1; }
+
+/* LOADING OVERLAY */
+#loader { position:fixed; top:0; left:0; right:0; height:2px; background:var(--accent); transform:scaleX(0); transform-origin:left; transition:transform .3s; z-index:200; }
+#loader.active { transform:scaleX(1); }
+
+/* ── ANALYSIS SIDEBAR ─────────────────────────────────────────── */
+#analysis-overlay {
+  display:none; position:fixed; inset:0; z-index:300;
+  background:rgba(0,0,0,.45); backdrop-filter:blur(3px);
+}
+#analysis-overlay.open { display:block; }
+
+#analysis-sidebar {
+  position:fixed; top:0; right:-420px; width:380px; height:100vh;
+  background:var(--card); border-left:1px solid var(--border);
+  box-shadow:-8px 0 40px rgba(0,0,0,.5);
+  z-index:400; display:flex; flex-direction:column;
+  transition:right .3s cubic-bezier(.4,0,.2,1);
+  overflow-y:auto;
+}
+#analysis-sidebar.open { right:0; }
+
+#analysis-sidebar-header {
+  padding:18px 20px 14px;
+  border-bottom:1px solid var(--border);
+  display:flex; justify-content:space-between; align-items:flex-start;
+  background:rgba(0,229,255,.04);
+}
+#sidebar-close {
+  background:none; border:none; color:var(--muted);
+  font-size:22px; cursor:pointer; line-height:1; padding:2px 6px;
+  border-radius:4px; transition:color .15s, background .15s;
+}
+#sidebar-close:hover { color:var(--text); background:rgba(255,255,255,.07); }
+
+/* TRAFFIC LIGHT */
+#traffic-light-wrap {
+  display:flex; justify-content:center; gap:18px;
+  padding:24px 20px 8px;
+}
+.tl-light {
+  width:36px; height:36px; border-radius:50%;
+  background:var(--border); border:2px solid rgba(255,255,255,.05);
+  transition:background .4s, box-shadow .4s, transform .3s;
+}
+.tl-light.active-green  { background:var(--green);   box-shadow:0 0 18px rgba(0,212,154,.7); transform:scale(1.15); }
+.tl-light.active-yellow { background:var(--yellow);  box-shadow:0 0 18px rgba(255,209,102,.7); transform:scale(1.15); }
+.tl-light.active-red    { background:var(--red);     box-shadow:0 0 18px rgba(255,71,87,.7); transform:scale(1.15); }
+
+#tl-status-label {
+  font-family:var(--mono); font-size:13px; font-weight:700;
+  text-align:center; margin-top:10px; letter-spacing:.06em; text-transform:uppercase;
+}
+.sidebar-divider { border-top:1px solid var(--border); margin:16px 0; }
+
+/* SIDEBAR TABS */
+#sidebar-tabs {
+  display:flex; gap:6px; padding:0 16px; margin-bottom:4px;
+}
+.stab {
+  flex:1; background:var(--surface); border:1px solid var(--border);
+  color:var(--muted); font-family:var(--mono); font-size:11px; font-weight:600;
+  padding:8px; border-radius:5px; cursor:pointer; letter-spacing:.05em; text-transform:uppercase;
+  transition:all .15s;
+}
+.stab.active { background:rgba(0,229,255,.1); border-color:rgba(0,229,255,.4); color:var(--accent); }
+.stab:hover:not(.active) { background:rgba(255,255,255,.04); color:var(--text); }
+
+.sb-metric-row { display:flex; gap:1px; padding:4px 0 0; }
+.sb-metric {
+  flex:1; padding:14px 16px; background:rgba(255,255,255,.02);
+  border-bottom:1px solid var(--border);
+}
+.sb-metric-label { font-family:var(--mono); font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-bottom:5px; }
+.sb-metric-val { font-family:var(--mono); font-size:14px; font-weight:700; color:var(--text); }
+.sb-metric-val.green  { color:var(--green); }
+.sb-metric-val.yellow { color:var(--yellow); }
+.sb-metric-val.red    { color:var(--red); }
+
+/* OPEN ANALYSIS BUTTON in control bar */
+#open-analysis-btn {
+  background:linear-gradient(135deg, rgba(0,229,255,.15), rgba(0,229,255,.05));
+  border:1px solid rgba(0,229,255,.4); color:var(--accent);
+  font-family:var(--mono); font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+  padding:10px 18px; border-radius:6px; cursor:pointer; align-self:flex-end;
+  transition:all .2s; white-space:nowrap;
+}
+#open-analysis-btn:hover { background:rgba(0,229,255,.2); box-shadow:0 0 16px rgba(0,229,255,.2); }
+
+
+/* ── NEXT ORDER INPUT BAR ──────────────────────────────────────── */
+#next-order-input-bar {
+  display:flex; align-items:flex-end; gap:24px; flex-wrap:wrap;
+  background:var(--card); border:1px solid var(--border);
+  border-radius:8px; padding:16px 20px; margin-bottom:14px;
+}
+.chip-lbl {
+  font-family:var(--mono); font-size:10px; color:var(--muted);
+  text-transform:uppercase; letter-spacing:.08em; margin-bottom:4px;
+}
+
+/* ── MERGED TABLE COLUMN GROUPS ────────────────────────────────── */
+th.col-group-header {
+  background:rgba(255,209,102,.1) !important;
+  color:var(--yellow) !important;
+  border-bottom:2px solid rgba(255,209,102,.4) !important;
+  text-align:center; font-size:11px;
+}
+th.col-next {
+  background:rgba(255,209,102,.06) !important;
+  color:rgba(255,209,102,.85) !important;
+  font-size:10px;
+}
+td.col-next { background:rgba(255,209,102,.03); }
+.col-group-border-r { border-right:2px solid rgba(0,229,255,.2) !important; }
+.col-group-border-l { border-left:2px solid rgba(255,209,102,.25) !important; }
+th.col-group-border-r { border-right:2px solid rgba(0,229,255,.3) !important; }
+
+/* ── MERGED TABLE — exact screenshot column styling ───────────── */
+.th-component { min-width: 180px; max-width: 220px; }
+.th-divider {
+  border-right: 2px solid rgba(0,229,255,.25) !important;
+  position: relative;
+}
+/* Next-order group header spans 4 columns */
+th.col-group-header {
+  background: rgba(255,209,102,.1) !important;
+  color: var(--yellow) !important;
+  border-bottom: 2px solid rgba(255,209,102,.4) !important;
+  text-align: center; font-size: 11px;
+  border-left: 2px solid rgba(255,209,102,.3) !important;
+}
+th.col-next {
+  background: rgba(255,209,102,.06) !important;
+  color: rgba(255,209,102,.85) !important;
+  font-size: 10px;
+  border-left: 1px solid rgba(255,209,102,.15) !important;
+}
+td.col-next {
+  background: rgba(255,209,102,.025);
+  border-left: 1px solid rgba(255,209,102,.08) !important;
+}
+/* 2nd Reorder cell — clickable */
+.reorder2-cell {
+  cursor: pointer;
+  transition: background .15s;
+  white-space: nowrap;
+}
+.reorder2-cell:hover { background: rgba(0,229,255,.08) !important; }
+.reorder-hint {
+  font-size: 9px; color: rgba(0,229,255,.5);
+  margin-left: 6px; font-family: var(--mono);
+  vertical-align: middle;
+}
+/* Zero-value placeholder */
+.zero-val { color: var(--muted); }
+
+/* ── CHART PANEL ─────────────────────────────────────────────── */
+#chart-panel {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden;
+}
+#chart-panel-hdr {
+  background: rgba(0,229,255,.05); border-bottom: 1px solid rgba(0,229,255,.15);
+  padding: 12px 18px; display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer; user-select: none;
+}
+.chart-panel-title {
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  color: var(--accent); letter-spacing: .1em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 10px;
+}
+#chart-panel-body { display: none; padding: 18px 18px 22px; }
+#chart-panel-body.open { display: block; }
+#chart-toggle-icon { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+/* Two-column chart grid */
+.chart-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 20px; }
+@media (max-width: 900px) { .chart-grid-2 { grid-template-columns: 1fr; } }
+
+/* Paired row label bar — spans both chart titles on one line */
+.charts-row-label {
+  display: flex; align-items: center; gap: 0;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(0,229,255,.15);
+  padding-bottom: 10px;
+}
+.charts-row-label-item {
+  display: flex; align-items: center; gap: 8px; flex: 1;
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  color: var(--accent); letter-spacing: .08em; text-transform: uppercase;
+}
+.charts-row-label-item .badge-sm {
+  background: rgba(0,229,255,.08); border: 1px solid rgba(0,229,255,.2);
+  color: var(--accent); font-size: 10px; padding: 2px 8px; border-radius: 3px;
+  font-weight: 400; letter-spacing: .04em;
+}
+.charts-row-divider {
+  width: 1px; height: 22px;
+  background: rgba(0,229,255,.2);
+  margin: 0 20px; flex-shrink: 0;
+}
+.crl-num {
+  font-family: var(--mono); font-size: 9px; font-weight: 700;
+  background: rgba(0,229,255,.12); border: 1px solid rgba(0,229,255,.25);
+  color: var(--accent); padding: 1px 6px; border-radius: 3px;
+  letter-spacing: .1em;
+}
+
+/* Chart section label (used for Graph 3 standalone) */
+.chart-sec-label {
+  font-family: var(--mono); font-size: 11px; font-weight: 700;
+  color: var(--accent); letter-spacing: .08em; text-transform: uppercase;
+  padding-bottom: 10px; border-bottom: 1px solid rgba(0,229,255,.15);
+  margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+}
+.chart-sec-label .badge-sm {
+  background: rgba(0,229,255,.08); border: 1px solid rgba(0,229,255,.2);
+  color: var(--accent); font-size: 10px; padding: 2px 8px; border-radius: 3px;
+}
+.chart-sec-label.yellow { color: var(--yellow); border-bottom-color: rgba(255,209,102,.2); }
+.chart-sec-label.yellow .badge-sm {
+  background: rgba(255,209,102,.08); border-color: rgba(255,209,102,.2); color: var(--yellow);
+}
+
+/* Individual chart card */
+.chart-card-inner {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 16px;
+}
+.chart-card-inner .cc-title {
+  font-family: var(--mono); font-size: 15px; font-weight: 700;
+  color: var(--accent); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px;
+}
+.chart-card-inner .cc-sub {
+  font-family: var(--sans); font-size: 17px; color: 'white'; margin-bottom: 10px; line-height: 1.45;
+}
+.chart-card-inner canvas { max-height: 300px; width: 100% !important; }
+
+/* Chart legend row — bigger, readable */
+.cleg { display: flex; gap: 14px; flex-wrap: wrap; }
+.cleg-item {
+  display: flex; align-items: center; gap: 6px;
+  font-family: var(--sans); font-size: 12px; font-weight: 500; color: #aab0c8;
+}
+.cleg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+</style>
+</head>
+<body>
+
+<div id="loader"></div>
+<div id="toast">✓ Updated</div>
+
+<!-- ANALYSIS SIDEBAR -->
+<div id="analysis-overlay"></div>
+<div id="analysis-sidebar">
+  <div id="analysis-sidebar-header">
+    <div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;">Order Analysis</div>
+      <div id="sidebar-order-qty" style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--text);margin-top:2px;">—</div>
+    </div>
+    <button id="sidebar-close" onclick="closeSidebar()" aria-label="Close">×</button>
+  </div>
+
+  <!-- TRAFFIC LIGHT -->
+  <div id="traffic-light-wrap">
+    <div class="tl-light" id="tl-green"></div>
+    <div class="tl-light" id="tl-yellow"></div>
+    <div class="tl-light" id="tl-red"></div>
+  </div>
+  <div id="tl-status-label">—</div>
+  <div id="tl-status-desc" style="font-family:var(--sans);font-size:12px;color:var(--muted);text-align:center;padding:0 16px;margin-top:4px;line-height:1.5;">—</div>
+
+  <div class="sidebar-divider"></div>
+
+  <!-- SIDEBAR TABS -->
+  <div id="sidebar-tabs">
+    <button class="stab active" onclick="switchTab(this,'tab-overview')" data-tab="tab-overview">Overview</button>
+    <button class="stab" onclick="switchTab(this,'tab-cost')" data-tab="tab-cost">Cost Analysis</button>
+  </div>
+
+  <!-- TAB: OVERVIEW -->
+  <div id="tab-overview" class="stab-content">
+    <div class="sb-metric-row">
+      <div class="sb-metric">
+        <div class="sb-metric-label">Producible Units</div>
+        <div class="sb-metric-val green" id="sb-producible">—</div>
+      </div>
+      <div class="sb-metric">
+        <div class="sb-metric-label">Shortfall</div>
+        <div class="sb-metric-val" id="sb-shortfall">—</div>
+      </div>
+    </div>
+    <div class="sb-metric-row">
+      <!-- <div class="sb-metric">
+        <div class="sb-metric-label">Completed by Delivery</div>
+        <div class="sb-metric-val" id="sb-comp-del">—</div>
+      </div> -->
+      <div class="sb-metric">
+        <div class="sb-metric-label">Expected Completion</div>
+        <div class="sb-metric-val" id="sb-exp-del">—</div>
+      </div>
+    </div>
+    <!-- Producible % bar -->
+    <div style="padding:14px 16px 0;">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;">Order Fulfilment</div>
+      <div class="prog-bg" style="height:10px;border-radius:5px;">
+        <div id="sb-fulfil-bar" class="prog-fill" style="height:10px;border-radius:5px;transition:width .5s ease;"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:5px;">
+        <span id="sb-fulfil-pct" style="font-family:var(--mono);font-size:11px;color:var(--text);">0%</span>
+        <span id="sb-capacity-flag" style="font-family:var(--mono);font-size:10px;"></span>
+      </div>
+    </div>
+
+    <!-- Capacity shortfall alert -->
+    <div id="sb-capacity-alert" style="display:none;margin:14px 16px 0;padding:10px 14px;border-radius:6px;background:rgba(255,71,87,.1);border:1px solid rgba(255,71,87,.3);">
+      <div style="font-family:var(--mono);font-size:10px;font-weight:700;color:var(--red);letter-spacing:.06em;text-transform:uppercase;">⚠ Capacity Shortfall</div>
+      <div id="sb-capacity-msg" style="font-family:var(--sans);font-size:11px;color:var(--muted);margin-top:4px;">—</div>
+    </div>
+  </div>
+
+  <!-- TAB: COST ANALYSIS -->
+  <div id="tab-cost" class="stab-content" style="display:none;">
+    <div style="padding:16px 16px 0;">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;">Tentative Cost (Shortfall BOM)</div>
+      <div id="sb-tent-cost" style="font-family:var(--mono);font-size:22px;font-weight:700;color:var(--yellow);">—</div>
+      <div style="font-family:var(--sans);font-size:11px;color:var(--muted);margin-top:4px;">Based on current BOM material rates for the unproducible quantity.</div>
+    </div>
+    <div class="sidebar-divider"></div>
+    <div style="padding:0 16px;">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Per-Component Shortfall Cost &amp; Best Suppliers</div>
+      <div id="sb-cost-breakdown">—</div>
+    </div>
+  </div>
+
+  <div style="flex:1;"></div>
+  <div style="padding:14px 16px;border-top:1px solid var(--border);">
+    <button id="sidebar-recalc-btn" onclick="recalculate()" style="width:100%;background:var(--accent);color:#000;font-family:var(--mono);font-size:12px;font-weight:700;border:none;border-radius:6px;padding:10px;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;transition:opacity .2s;">⟳ Recalculate</button>
+  </div>
+</div>
+
+<header>
+  <h1>⬡ Inventory BOM Calculator</h1>
+</header>
+
+<!-- CONTROLS -->
+<div class="control-bar">
+  <div class="ctrl">
+    <label>Qty to Manufacture</label>
+    <div class="input-row">
+      <input type="number" id="qty" value="{{ qty }}" min="1" max="200000" step="100"/>
+      <input type="range"  id="qty-range" value="{{ qty }}" min="100" max="50000" step="100"/>
+      <span class="range-val" id="range-disp">{{ '{:,}'.format(qty) }}</span>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <label>Items / Day</label>
+    <input type="number" id="man-day" value="{{ man_day }}" min="1" max="50000" step="100"/>
+  </div>
+
+  <div class="ctrl">
+    <label>Delivery Date</label>
+    <input type="date" id="po-date" value="{{ del_date }}"/>
+  </div>
+
+  <button id="open-analysis-btn" onclick="openSidebar()">⬡ Analysis ↗</button>
+
+  <div class="exp-date-badge">
+    <label>Expected Delivery</label>
+    <span class="exp-date-val {{ 'feasible' if data.order_feasible_by_delivery else 'infeasible' }}" id="exp-date-display">
+      {{ data.expected_delivery_date_fmt }}{% if not data.order_feasible_by_delivery %} ⚠ Over Run{% endif %}
+    </span>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div class="main">
+
+  <!-- ══ MERGED: Component Analysis + Next Order Planning ═══════════════════ -->
+  <div id="merged-section">
+    <div class="sec-title">
+      Component Analysis &amp; Next Order Planning
+      <span class="badge-sm"></span>
+    </div>
+
+    <!-- Next Order Qty input + summary chips -->
+    <div id="next-order-input-bar">
+      <div class="ctrl">
+        <label>Pipeline Order Qty</label>
+        <div class="input-row">
+          <input type="number" id="next-order-qty" value="0" min="0" max="500000" step="100"
+                 style="width:170px;" oninput="recalcNextOrder()"/>
+        </div>
+      </div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;margin-left:auto;align-items:center;">
+        <div style="text-align:center;">
+          <div class="chip-lbl">Max Producible (Next)</div>
+          <div class="snap-val" id="no-max-prod" style="font-size:13px;">—</div>
+        </div>
+        <div style="text-align:center;">
+          <div class="chip-lbl">Shortfall (Next)</div>
+          <div class="snap-val" id="no-unprod" style="font-size:13px;">—</div>
+        </div>
+        <div style="text-align:center;" id="no-total-cost-wrap" title="Click to highlight Tent. Cost column">
+          <div class="chip-lbl">Tent. Cost (Next) ↗</div>
+          <div class="snap-val" id="no-total-cost" style="font-size:13px;">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MERGED TABLE: Component | Avail Qty | BOM QTY | REMAINING | REORDER | RISK STATUS || REMAINING AFTER NEXT ORDER | REORDER | TENT COST | RISK STATUS -->
+    <div class="tbl-wrap">
+      <table id="merged-table">
+        <thead>
+          <tr>
+            <th colspan="6" class="col-group-header" style="background:rgba(0,229,255,.1) !important; color:var(--accent) !important; border-bottom:2px solid rgba(0,229,255,.3) !important; border-left:none !important; border-right:2px solid rgba(0,229,255,.3) !important; text-align:center;">Current Inventory Status</th>
+            <th colspan="4" class="col-group-header">   Pipeline Order Planning (reorder qty)</th>
+          </tr>
+          <tr>
+            <th class="th-component">Component</th>
+            <th id="avail-qty-th">Avail. Qty</th>
+            <th>BOM Qty</th>
+            <th>Remaining</th>
+            <th>Reorder</th>
+            <th class="th-divider">Risk Status</th>
+            <th class="col-next">Rem. After Next Order</th>
+            <th class="col-next">Reorder</th>
+            <th class="col-next">Tent. Cost</th>
+            <th class="col-next">Risk Status</th>
+          </tr>
+        </thead>
+        <tbody id="comp-tbody">
+          {% for c in data.components %}
+          <tr data-code="{{ c.code }}" data-bom="{{ c.bom }}" data-remaining="{{ c.stock_remaining }}" data-rate="{{ c.rate }}" data-uom="{{ c.uom }}">
+            <td class="name th-component">{{ c.code }}</td>
+            <td class="avail-qty-cell">{{ '{:,}'.format(c.avail|int) }}</td>
+            <td>{{ c.bom }} {{ c.uom }}</td>
+            <td class="{{ 'pos' if c.stock_remaining > 0 else 'neg' }}">{{ '{:,}'.format(c.stock_remaining|int) }}</td>
+            <td class="{{ 'neg' if c.reorder_qty > 0 else '' }}">{{ '{:,}'.format(c.reorder_qty|int) }}</td>
+            <td class="th-divider">
+              {% set risk_cls = {'STOCK OK':'ok','LOW STOCK':'low','CRITICAL SHORTAGE':'critical','REORDER':'reorder'} %}
+              <span class="badge {{ risk_cls.get(c.risk_status,'check') }}">{{ c.risk_status }}</span>
+            </td>
+            <td class="col-next" id="no-rem-{{ loop.index0 }}"><span class="zero-val">—</span></td>
+            <td class="col-next" id="no-reorder-{{ loop.index0 }}"><span class="zero-val">—</span></td>
+            <td class="col-next no-tc-cell" id="no-tc-{{ loop.index0 }}"><span class="zero-val">—</span></td>
+            <td class="col-next" id="no-risk-{{ loop.index0 }}" data-code="{{ c.code }}"><span class="zero-val">—</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="total-row" id="comp-tfoot">
+          <tr>
+            <td colspan="5" style="font-family:var(--mono);font-size:11px;color:var(--accent);">Total Tent. Cost — Next Order</td>
+            <td class="th-divider"></td>
+            <td></td>
+            <td></td>
+            <td id="no-tent-total" style="color:var(--yellow);font-family:var(--mono);font-weight:700;">—</td>
+            <td></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+
+
+  <!-- Supplier Breakdown (collapsible) -->
+  <div id="sup-breakdown-section">
+    <div class="sec-title" style="cursor:pointer;user-select:none;" onclick="toggleSupBreakdown()" title="Click to expand/collapse">
+      Supplier Breakdown
+      <span class="badge-sm"></span>
+      <span id="sup-toggle-icon" style="margin-left:auto;font-size:13px;color:var(--muted);">▶ Show</span>
+    </div>
+    <div id="sup-breakdown-body" style="display:none;">
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Component / Supplier</th>
+            <th>Rate</th>
+            <th>Reorder Qty</th>
+            <th>Tent Cost</th>
+            <th>Avg Delivery Days</th>
+            <th>Est. Arrival</th>
+            <th>Risk Status</th>
+          </tr>
+        </thead>
+        <tbody id="sup-tbody">
+          {% set ns = namespace(last_code='') %}
+          {% for s in data.suppliers %}
+            {% if s.code != ns.last_code %}
+              {% set ns.last_code = s.code %}
+              <tr class="sup-group-header">
+                <td colspan="7">{{ s.code }}</td>
+              </tr>
+            {% endif %}
+            <tr class="sup-sub-row">
+              <td>↳ {{ s.supplier }}</td>
+              <td>₹{{ s.rate }}</td>
+              <td class="{{ 'neg' if s.reorder > 0 else 'pos' }}">{{ '{:,}'.format(s.reorder|int) }}</td>
+              <td class="{{ 'warn' if s.tent_cost > 0 else '' }}">₹{{ '{:,.0f}'.format(s.tent_cost) }}</td>
+              <td class="deli-cell">
+                {% if s.avg_delivery_days is not none %}
+                  {% set dc = 'deli-fast' if s.avg_delivery_days < 15 else ('deli-medium' if s.avg_delivery_days < 18 else 'deli-slow') %}
+                  <span class="{{ dc }}">{{ '{:.1f}'.format(s.avg_delivery_days) }}d</span>
+                {% else %}—{% endif %}
+              </td>
+              <td class="deli-cell">
+                {% if s.avg_delivery_days is not none %}
+                  {% set dc = 'deli-fast' if s.avg_delivery_days < 15 else ('deli-medium' if s.avg_delivery_days < 18 else 'deli-slow') %}
+                  <span class="{{ dc }}" style="font-size:11px" data-days="{{ s.avg_delivery_days }}">—</span>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% set risk_cls = {'STOCK OK':'ok','LOW STOCK':'low','CRITICAL SHORTAGE':'critical','REORDER':'reorder'} %}
+                <span class="badge {{ risk_cls.get(s.risk,'check') }}">{{ s.risk }}</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    </div><!-- /sup-breakdown-body -->
+  </div><!-- /sup-breakdown-section -->
+
+
+  <!-- ══ CHART ANALYTICS PANEL ══════════════════════════════════════════ -->
+  <div id="chart-panel">
+    <div id="chart-panel-hdr" onclick="toggleChartPanel()">
+      <div class="chart-panel-title">
+        📊 Inventory Analytics
+        <span class="badge-sm">3 Graphs</span>
+      </div>
+      <span id="chart-toggle-icon">▶ Show</span>
+    </div>
+    <div id="chart-panel-body">
+
+      <!-- ══ ROW 1: Graph 1 + Graph 2 side by side ══════════════════════════ -->
+      <div class="charts-row-label">
+        <div class="charts-row-label-item">
+          <span class="crl-num">01</span>
+          Stock Split per Component
+          <span class="badge-sm">Remaining ↑ · Utilised ↓</span>
+        </div>
+        <div class="charts-row-divider"></div>
+        <div class="charts-row-label-item">
+          <span class="crl-num">02</span>
+          Inventory Proportion
+          <span class="badge-sm">Available Qty · % Share</span>
+        </div>
+      </div>
+
+      <div class="chart-grid-2" style="margin-bottom:24px;">
+ <!-- Graph 2 -->
+        <div class="chart-card-inner">
+          <div class="cc-title">Available Inventory — Proportion per Component</div>
+          <div class="cc-sub">Raw available qty as % share · Only updates when inventory qty is changed via override</div>
+          <canvas id="gc-g2-cur" style="max-height:320px; margin-top:8px;"></canvas>
+        </div>
+
+        <!-- Graph 1 -->
+        <div class="chart-card-inner">
+          <div class="cc-title" id="g1-title">Current Order · Qty to Manufacture: —</div>
+          <div class="cc-sub">Green = Remaining stock · Orange = Utilised in manufacture · Aggregates both orders when Next Order Qty is set</div>
+          <div class="cleg" style="margin:8px 0 12px;">
+            <div class="cleg-item"><div class="cleg-dot" style="background:#00d49a;border-radius:2px;width:14px;height:10px;"></div>Remaining</div>
+            <div class="cleg-item"><div class="cleg-dot" style="background:#ff6b35;border-radius:2px;width:14px;height:10px;"></div>Utilised</div>
+          </div>
+          <canvas id="gc-g1" style="max-height:320px;"></canvas>
+        </div>
+
+       
+      </div>
+
+      <!-- ══ ROW 2: Graph 3 full width ══════════════════════════════════════ -->
+      <div class="charts-row-label" style="margin-bottom:14px;">
+        <div class="charts-row-label-item">
+          <span class="crl-num">03</span>
+          Days of Stock Remaining
+          <span class="badge-sm">Current · Next Order when Qty entered</span>
+        </div>
+      </div>
+
+      <div class="chart-card-inner" style="margin-bottom:4px;">
+        <div class="cc-title">Days of Stock — Current Inventory &amp; Pipeline Order </div>
+        <div class="cc-sub">Current bar always shown · Next Order bar appears only when Next Order Qty &gt; 0 · &lt;7d = REORDER · &lt;10d = LOW STOCK · ≥10d = OK</div>
+        <!-- <div class="cleg" style="margin:8px 0 12px;">
+          <div class="cleg-item"><div class="cleg-dot" style="background:rgba(0,212,154,.9);border-radius:2px;width:18px;height:10px;"></div>Current — Stock OK</div>
+          <div class="cleg-item"><div class="cleg-dot" style="background:rgba(255,209,102,.9);border-radius:2px;width:18px;height:10px;"></div>Current — Low Stock</div>
+          <div class="cleg-item"><div class="cleg-dot" style="background:rgba(255,71,87,.9);border-radius:2px;width:18px;height:10px;"></div>Current — Reorder</div>
+          <div class="cleg-item"><div class="cleg-dot" style="background:rgba(0,212,154,.4);border-radius:2px;width:18px;height:10px;border:1px dashed rgba(0,212,154,.7);"></div>Next Order (lighter)</div>
+          <div class="cleg-item" style="gap:6px;"><div style="width:2px;height:16px;background:#ff4757;border-radius:1px;flex-shrink:0;"></div>7d threshold</div>
+          <div class="cleg-item" style="gap:6px;"><div style="width:2px;height:16px;background:#ffd166;border-radius:1px;flex-shrink:0;"></div>10d threshold</div>
+        </div> -->
+        <canvas id="gc-g3" style="max-height:320px;"></canvas>
+      </div>
+
+    </div><!-- /chart-panel-body -->
+  </div><!-- /chart-panel -->
+
+</div><!-- /main -->
+
+<!-- JAVASCRIPT -->
+<script>
+const $ = id => document.getElementById(id);
+
+$('qty').addEventListener('input', () => {
+  $('qty-range').value = $('qty').value;
+  $('range-disp').textContent = parseInt($('qty').value).toLocaleString('en-IN');
+  recalculate();
+});
+$('qty-range').addEventListener('input', () => {
+  $('qty').value = $('qty-range').value;
+  $('range-disp').textContent = parseInt($('qty-range').value).toLocaleString('en-IN');
+  recalculate();
+});
+$('man-day').addEventListener('change', recalculate);
+$('po-date').addEventListener('change', recalculate);
+// start-date listener removed — field hidden per Hush Rule
+
+function fmtN(n)    { return Number.isFinite(n) ? Math.round(n).toLocaleString('en-IN') : '—'; }
+function fmtRs(n)   { return '₹' + fmtN(n); }
+function fmtPct(n)  { return Math.round(n * 100) + '%'; }
+function riskCls(s) { return {'STOCK OK':'ok','LOW STOCK':'low','CRITICAL SHORTAGE':'critical','REORDER':'reorder'}[s] || 'check'; }
+function badge(s)   { return `<span class="badge ${riskCls(s)}">${s}</span>`; }
+function invColor(o){ return o < 0.75 ? 'var(--green)' : o < 0.9 ? 'var(--yellow)' : 'var(--red)'; }
+
+// ── Scroll + flash helper
+function scrollFlash(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('flash');
+  void el.offsetWidth; // reflow to restart animation
+  el.classList.add('flash');
+  setTimeout(() => el.classList.remove('flash'), 1500);
+}
+
+// ── Avail Qty column highlight toggle
+let availHighlighted = false;
+function toggleAvailHighlight(on) {
+  const th = $('avail-qty-th');
+  if (th) th.classList.toggle('col-highlight', on);
+  document.querySelectorAll('.avail-qty-cell').forEach(td => td.classList.toggle('col-highlight', on));
+}
+
+// ── Next Order tent-cost column highlight toggle
+let noTentHighlighted = false;
+function toggleNoTentHighlight(on) {
+  const th = document.querySelector('#no-tfoot')?.closest('table')?.querySelector('thead th:nth-child(10)');
+  if (th) th.classList.toggle('no-tent-highlight', on);
+  document.querySelectorAll('.no-tc-cell').forEach(td => td.classList.toggle('no-tent-highlight', on));
+}
+
+// ── Click handlers (set after DOM ready)
+document.addEventListener('DOMContentLoaded', () => {
+  // ── Delivery date default: today + 1 business day (skip weekends)
+  // Only set if the input has no value (Jinja may have already set it)
+  (function() {
+    const poDate = $('po-date');
+    if (poDate && !poDate.value) {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      if (d.getDay() === 6) d.setDate(d.getDate() + 2); // Sat → Mon
+      if (d.getDay() === 0) d.setDate(d.getDate() + 1); // Sun → Mon
+      poDate.value = d.toISOString().split('T')[0];
+    }
+  })();
+
+  $('tent-cost-td') && $('tent-cost-td').addEventListener('click', () => {
+    scrollFlash($('comp-tfoot'));
+  });
+  // "Minimum Investment" summary chip → scroll+flash to Next Order tfoot
+  // AND toggle tent-cost column highlight in Next Order table
+  $('next-cost-td') && $('next-cost-td').addEventListener('click', () => {
+    noTentHighlighted = !noTentHighlighted;
+    toggleNoTentHighlight(noTentHighlighted);
+    const tf = $('no-tfoot');
+    if (tf) {
+      tf.scrollIntoView({ behavior:'smooth', block:'center' });
+      scrollFlash(tf);
+    }
+  });
+
+  // "Total Tent. Cost" chip in Next Order Planning summary → highlight Tent. Cost column
+  $('no-total-cost-wrap') && $('no-total-cost-wrap').addEventListener('click', () => {
+    noTentHighlighted = !noTentHighlighted;
+    toggleNoTentHighlight(noTentHighlighted);
+    const noTable = $('no-tbody') && $('no-tbody').closest('table');
+    const noTh = noTable && noTable.querySelector('thead th:nth-child(10)');
+    if (noTh) noTh.scrollIntoView({ behavior:'smooth', block:'center' });
+    const tf = $('no-tfoot');
+    if (tf) scrollFlash(tf);
+  });
+  $('max-prod-td') && $('max-prod-td').addEventListener('click', () => {
+    availHighlighted = !availHighlighted;
+    toggleAvailHighlight(availHighlighted);
+    const th = $('avail-qty-th');
+    if (th) { th.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  });
+  // Close modal on overlay click
+  $('sup-modal-overlay').addEventListener('click', e => {
+    if (e.target === $('sup-modal-overlay')) closeSupModal();
+  });
+  // Close modal on Escape key
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSupModal();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  SUPPLIER POPUP MODAL
+// ─────────────────────────────────────────────────────────────────
+// _deliIntel is seeded from Jinja in the second <script> block below.
+// Structure: { itemCode: { fastest, fastest_days, cheapest_rate, cheapest,
+//               all: [{supplier, rate, avg_delivery_days}, ...] } }
+let _deliIntel = {};
+
+function openSupModal(code) {
+  const info = _deliIntel[code];
+  const overlay = $('sup-modal-overlay');
+  if (!overlay) return;
+
+  // Title
+  $('sup-modal-title').innerHTML = `⚡ Supplier Intelligence`;
+
+  // Reorder info sub-line (component name + next order context if available)
+  const compInfo = _deliIntel[code];
+  const hasReorderData = compInfo && compInfo.all && compInfo.all.some(s => s.reorder_qty != null);
+  const totalReorder = hasReorderData
+    ? compInfo.all.reduce((sum, s) => sum + (s.reorder_qty || 0), 0) / compInfo.all.length  // avg across suppliers (same reorder for all)
+    : null;
+  // Use first supplier's reorder_qty as the component-level figure (all suppliers have same reorder for same component)
+  const compReorderQty = hasReorderData && compInfo.all[0].reorder_qty != null ? compInfo.all[0].reorder_qty : null;
+  const compTentCost   = hasReorderData && compInfo.all[0].tent_cost   != null ? compInfo.all[0].tent_cost   : null;
+  $('sup-modal-reorder-info').innerHTML = `
+    <span style="color:var(--accent);font-weight:700;">${code}</span>
+    ${compReorderQty != null
+      ? `&nbsp;·&nbsp; Reorder: <strong style="color:${compReorderQty > 0 ? 'var(--red)' : 'var(--green)'}">${fmtN(compReorderQty)}</strong>`
+      : ''}
+    ${compTentCost != null && compTentCost > 0
+      ? `&nbsp;·&nbsp; Est. Cost: <strong style="color:var(--yellow)">${fmtRs(compTentCost)}</strong>`
+      : ''}
+  `;
+
+  const body = $('sup-modal-body');
+  const allDiv = $('sup-modal-all');
+
+  if (!info) {
+    body.innerHTML = `<div style="color:var(--muted);font-family:var(--mono);font-size:12px;padding:8px 0;">No supplier data available for this component.</div>`;
+    allDiv.innerHTML = '';
+  } else {
+    // Delivery class helper
+    const dc = d => d == null ? '' : d < 15 ? 'deli-fast' : d < 18 ? 'deli-medium' : 'deli-slow';
+
+    // Look up rate for fastest supplier and avg_delivery_days for cheapest supplier
+    const fastestEntry  = info.all ? info.all.find(s => s.supplier === info.fastest)  : null;
+    const cheapestEntry = info.all ? info.all.find(s => s.supplier === info.cheapest) : null;
+    const fastestRate   = fastestEntry  ? fastestEntry.rate              : null;
+    const cheapestDays  = cheapestEntry ? cheapestEntry.avg_delivery_days : null;
+
+    // Fastest card — shows Avg Delivery + Rate
+    const fastCard = `
+      <div class="sup-card fastest">
+        <div class="sup-card-label">⚡ FASTEST DELIVERY</div>
+        <div class="sup-card-name">${info.fastest || '—'}</div>
+        
+        <div class="sup-card-stat" style="margin-top:6px;">
+          <span class="lbl">RATE</span>
+          <span class="val" style="color:var(--accent)">
+            ${fastestRate != null ? '₹' + fastestRate : '—'}
+          </span>
+        </div>
+
+        <div class="sup-card-stat">
+          <span class="lbl">AVG DELIVERY</span>
+          <span class="val">
+            ${info.fastest_days != null
+              ? `<span class="${dc(info.fastest_days)}">${info.fastest_days.toFixed(1)} days</span>`
+              : '—'}
+          </span>
+        </div>
+      </div>`;
+
+    // Cheapest card — shows Rate + Avg Delivery
+    const cheapCard = `
+      <div class="sup-card cheapest">
+        <div class="sup-card-label">₹ CHEAPEST RATE</div>
+        <div class="sup-card-name">${info.cheapest || '—'}</div>
+        
+        <div class="sup-card-stat" style="margin-top:6px;">
+          <span class="lbl">AVG DELIVERY</span>
+          <span class="val">
+            ${cheapestDays != null
+              ? `<span class="${dc(cheapestDays)}">${cheapestDays.toFixed(1)} days</span>`
+              : '—'}
+          </span>
+        </div>
+
+        <div class="sup-card-stat">
+          <span class="lbl">RATE</span>
+          <span class="val" style="color:var(--accent)">
+            ${info.cheapest_rate != null ? '₹' + info.cheapest_rate : '—'}
+          </span>
+        </div>
+      </div>`;
+
+    body.innerHTML = fastCard + cheapCard;
+    // Supplier table hidden per design spec — cards show all needed info
+    allDiv.innerHTML = '';
+  }
+
+  overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeSupModal() {
+  const overlay = $('sup-modal-overlay');
+  if (overlay) overlay.classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  NEXT ORDER PLANNING  —  state
+// ─────────────────────────────────────────────────────────────────
+// Holds the latest stock_remaining per component (from comp analysis)
+// so the Next Order table always uses post-current-order inventory.
+let _latestRemaining = {};   // { componentCode: stock_remaining }
+let _latestManDay    = parseInt($('man-day').value);
+
+let _noDeb;
+function recalcNextOrder() {
+  clearTimeout(_noDeb);
+  _noDeb = setTimeout(_doNextOrder, 150);
+}
+
+function _doNextOrder() {
+  const nextQtyEl = $('next-order-qty');
+  if (!nextQtyEl) return;
+  const nextQty = parseInt(nextQtyEl.value) || 0;
+
+  // When qty is 0, clear all next-order columns to zero / default
+  if (nextQty <= 0) {
+    const rows = document.querySelectorAll('#comp-tbody tr');
+    rows.forEach((row, i) => {
+      const remVal  = parseFloat(row.dataset.remaining || 0);
+      const remEl   = $('no-rem-'     + i);
+      const reordEl = $('no-reorder-' + i);
+      const tcEl    = $('no-tc-'      + i);
+      const riskEl  = $('no-risk-'    + i);
+      if (remEl)   { remEl.textContent = fmtN(remVal); remEl.className = 'col-next ' + (remVal > 0 ? 'pos' : 'neg'); }
+      if (reordEl) { reordEl.innerHTML = '<span class="pos">0</span>'; reordEl.className = 'col-next'; reordEl.onclick = null; }
+      if (tcEl)    { tcEl.textContent = '₹0'; tcEl.className = 'col-next no-tc-cell'; }
+      if (riskEl)  { riskEl.innerHTML = badge('STOCK OK'); riskEl.className = 'col-next'; riskEl.onclick = null; }
+    });
+    const maxProd = $('no-max-prod'); if (maxProd) { maxProd.textContent = '—'; maxProd.className = 'snap-val'; }
+    const unprod  = $('no-unprod');   if (unprod)  { unprod.textContent  = '—'; unprod.className  = 'snap-val'; }
+    const cost    = $('no-total-cost'); if (cost)  { cost.textContent    = '—'; cost.className    = 'snap-val'; }
+    const tf = $('no-tent-total'); if (tf) tf.textContent = '—';
+    return;
+  }
+
+  fetch('/api/next_order', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      next_order_qty: nextQty,
+      man_day:        _latestManDay,
+      remaining:      _latestRemaining,
+    })
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.status !== 'ok') { console.error('Next order error:', res.message); return; }
+    _renderNextOrder(res.data);
+  })
+  .catch(e => console.error('Next order fetch failed:', e));
+}
+
+function _renderNextOrder(d) {
+  const nq = d.next_order_qty;
+
+  // ── Summary chips (above merged table)
+  const maxProd = $('no-max-prod');
+  const unprod  = $('no-unprod');
+  const cost    = $('no-total-cost');
+  if (maxProd) { maxProd.textContent = fmtN(d.overall_producible);   maxProd.className = 'snap-val ' + (d.overall_producible >= nq ? 'green' : 'red'); }
+  if (unprod)  { unprod.textContent  = fmtN(d.overall_unproducible); unprod.className  = 'snap-val ' + (d.overall_unproducible > 0 ? 'red' : 'green'); }
+  if (cost)    { cost.textContent    = fmtRs(d.total_cost);          cost.className    = 'snap-val ' + (d.total_cost === 0 ? 'green' : 'warn'); }
+
+  // tfoot next-order total (in merged table footer)
+  const tf = $('no-tent-total');
+  if (tf) tf.textContent = fmtRs(d.total_cost);
+
+  // ── Sync _deliIntel with supplier data from next order
+  if (d.suppliers && d.suppliers.length > 0) {
+    const bySup = {};
+    d.suppliers.forEach(s => { if (!bySup[s.code]) bySup[s.code] = []; bySup[s.code].push(s); });
+    Object.keys(bySup).forEach(code => {
+      const sups = bySup[code];
+      const validDays = sups.filter(s => s.avg_delivery_days != null);
+      const validRate = sups.filter(s => s.rate != null);
+      const fastest  = validDays.length ? validDays.reduce((a,b) => a.avg_delivery_days < b.avg_delivery_days ? a : b) : null;
+      const cheapest = validRate.length ? validRate.reduce((a,b) => a.rate < b.rate ? a : b) : null;
+      console.log("fastest", fastest)
+      console.log("cheapest", cheapest)
+      _deliIntel[code] = {
+        fastest: fastest ? fastest.supplier : '—', fastest_days: fastest ? fastest.avg_delivery_days : null,
+        fastest_rate: fastest ? fastest.rate : null,
+        cheapest: cheapest ? cheapest.supplier : '—', cheapest_rate: cheapest ? cheapest.rate : null,
+        cheapest_days: cheapest ? cheapest.avg_delivery_days : null,
+        all: sups.map(s => ({ supplier: s.supplier, rate: s.rate, avg_delivery_days: s.avg_delivery_days, reorder_qty: s.reorder, tent_cost: s.tent_cost })),
+      };
+    });
+  }
+
+  // ── Update next-order columns inline in merged table
+  d.rows.forEach((r, i) => {
+    const remAfter  = r.stock_after;
+    const reorder2  = r.reorder_qty;
+    const tentCost2 = r.tentative_cost;
+
+    const remEl   = $('no-rem-'     + i);
+    const reordEl = $('no-reorder-' + i);
+    const tcEl    = $('no-tc-'      + i);
+    const riskEl  = $('no-risk-'    + i);
+
+    if (remEl) {
+      remEl.textContent = fmtN(remAfter);
+      remEl.className   = 'col-next ' + (remAfter > 0 ? 'pos' : 'neg');
+    }
+    if (reordEl) {
+      // Plain value — no longer clickable; popup moved to Risk Status cell
+      reordEl.innerHTML = `<span class="${reorder2 > 0 ? 'neg' : 'pos'}">${fmtN(reorder2)}</span>`;
+      reordEl.className = 'col-next';
+      reordEl.onclick   = null;
+    }
+    if (tcEl) {
+      tcEl.textContent = fmtRs(tentCost2);
+      tcEl.className   = 'col-next no-tc-cell ' + (tentCost2 > 0 ? 'warn' : '');
+    }
+    if (riskEl) {
+      // Show supplier popup on Risk Status cell ONLY when there is qty to reorder
+      if (reorder2 > 0) {
+        riskEl.innerHTML = `${badge(r.risk)}<span class="reorder-hint" title="Click to see best suppliers">ℹ</span>`;
+        riskEl.className = 'col-next reorder2-cell';
+        const code = riskEl.dataset.code;
+        riskEl.onclick = () => openNextOrderSupModal(code, i);
+      } else {
+        riskEl.innerHTML = badge(r.risk);
+        riskEl.className = 'col-next';
+        riskEl.onclick   = null;
+      }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────
+
+
+// ─────────────────────────────────────────────────────────────────
+//  ANALYSIS SIDEBAR  —  Traffic Light + Tabs
+// ─────────────────────────────────────────────────────────────────
+let _sidebarOpen = false;
+let _lastData = null;
+
+function openSidebar() {
+  _sidebarOpen = true;
+  document.getElementById('analysis-sidebar').classList.add('open');
+  document.getElementById('analysis-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+  if (_lastData) _renderSidebar(_lastData);
+}
+
+function closeSidebar() {
+  _sidebarOpen = false;
+  document.getElementById('analysis-sidebar').classList.remove('open');
+  document.getElementById('analysis-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function switchTab(btn, tabId) {
+  document.querySelectorAll('.stab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.stab-content').forEach(c => c.style.display = 'none');
+  btn.classList.add('active');
+  document.getElementById(tabId).style.display = 'block';
+}
+
+function _renderSidebar(d) {
+  // Order qty header
+  const sbQty = document.getElementById('sidebar-order-qty');
+  if (sbQty) sbQty.textContent = 'Order: ' + fmtN(d.qty_ordered) + ' units';
+
+  // ── Traffic Light
+  const tl = d.traffic_light || 'red';
+  ['tl-green','tl-yellow','tl-red'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.className = 'tl-light';
+  });
+  const tlMap = { green: 'tl-green', yellow: 'tl-yellow', red: 'tl-red' };
+  const activeEl = document.getElementById(tlMap[tl]);
+  if (activeEl) activeEl.classList.add('active-' + tl);
+
+  const lblEl = document.getElementById('tl-status-label');
+  const descEl = document.getElementById('tl-status-desc');
+  const tlLabels = {
+    green:  { label: '✓ FULLY FEASIBLE',       color: 'var(--green)',  desc: 'Order can be fulfilled entirely with current inventory and production capacity.' },
+    yellow: { label: '⚠ CAPACITY SHORTFALL',    color: 'var(--yellow)', desc: 'Capacity shortfall but raw materials are sufficient. Production needs more time to complete the order.' },
+    red:    { label: '✕ MATERIAL SHORTFALL',    color: 'var(--yellow)',    desc: 'Raw materials are insufficient for the full order. Procurement required for the shortfall quantity.' },
+  };
+  // Override description when BOTH capacity AND material shortfall exist
+  if (d.both_shortfall) {
+    tlLabels.red.label = '✕ CAPACITY &amp; MATERIAL SHORTFALL';
+    tlLabels.red.desc  = 'Neither capacity nor materials are sufficient. Production cannot meet the delivery date and raw materials need procurement.';
+  }
+  if (lblEl) { lblEl.innerHTML = tlLabels[tl].label; lblEl.style.color = tlLabels[tl].color; }
+  if (descEl) descEl.textContent = tlLabels[tl].desc;
+
+  // ── Overview Tab
+  const sbProd     = document.getElementById('sb-producible');
+  const sbShortfall = document.getElementById('sb-shortfall');
+  const sbCompDel  = document.getElementById('sb-comp-del');
+  const sbExpDel   = document.getElementById('sb-exp-del');
+
+  // Shortfall = max(0, qty_to_manufacture - producible_units)
+  const computedShortfall = Math.max(0, (d.qty_ordered || 0) - (d.overall_producible || 0));
+
+  if (sbProd)      { sbProd.textContent      = fmtN(d.overall_producible);  sbProd.className      = 'sb-metric-val ' + (d.overall_producible >= d.qty_ordered ? 'green' : 'yellow'); }
+  if (sbShortfall) { sbShortfall.textContent = fmtN(computedShortfall);     sbShortfall.className = 'sb-metric-val ' + (computedShortfall > 0 ? 'red' : 'green'); }
+  if (sbCompDel) { sbCompDel.textContent = fmtN(d.completed_by_delivery); sbCompDel.className = 'sb-metric-val ' + (d.completed_by_delivery >= d.qty_ordered ? 'green' : 'yellow'); }
+  if (sbExpDel)  sbExpDel.textContent = d.expected_delivery_date_fmt || '—';
+
+  // Fulfilment bar
+  const pct = d.qty_ordered > 0 ? Math.min(100, (d.overall_producible / d.qty_ordered) * 100) : 0;
+  const bar = document.getElementById('sb-fulfil-bar');
+  const pctLbl = document.getElementById('sb-fulfil-pct');
+  const capFlag = document.getElementById('sb-capacity-flag');
+  if (bar) { bar.style.width = pct.toFixed(1) + '%'; bar.style.background = tl === 'green' ? 'var(--green)' : tl === 'yellow' ? 'var(--yellow)' : 'var(--red)'; }
+  if (pctLbl) pctLbl.textContent = pct.toFixed(1) + '% fulfillable';
+  if (capFlag) {
+    if (d.capacity_shortfall && !d.material_shortfall) {
+      // Yellow state: capacity issue but materials are fine
+      capFlag.textContent = '⚠ Capacity Shortfall'; capFlag.style.color = 'var(--yellow)';
+    } else if (d.capacity_shortfall) {
+      capFlag.textContent = '⚠ Capacity Shortfall'; capFlag.style.color = 'var(--yellow)';
+    } else {
+      capFlag.textContent = '✓ Capacity OK'; capFlag.style.color = 'var(--green)';
+    }
+  }
+
+  // Capacity alert box — styled by scenario
+  const capAlert = document.getElementById('sb-capacity-alert');
+  const capMsg   = document.getElementById('sb-capacity-msg');
+  if (capAlert) {
+    if (d.capacity_shortfall) {
+      const isCapacityOnly = !d.material_shortfall;
+      const isBoth         = d.both_shortfall;
+
+      // Border/background colour
+      capAlert.style.background = isCapacityOnly ? 'rgba(255,209,102,.08)' : 'rgba(255,71,87,.1)';
+      capAlert.style.border     = isCapacityOnly ? '1px solid rgba(255,209,102,.35)' : '1px solid rgba(255,71,87,.3)';
+
+      // Title
+      const alertTitle = capAlert.querySelector('div');
+      if (alertTitle) {
+        alertTitle.style.color = isCapacityOnly ? 'var(--yellow)' : 'var(--red)';
+        alertTitle.textContent = isBoth
+          ? '⚠ Capacity & Material Shortfall'
+          : isCapacityOnly
+          ? '⚠ Capacity Shortfall — Materials OK'
+          : '⚠ Capacity Shortfall';
+      }
+
+      // Message — use computedShortfall (max(0, qty - producible)) instead of API unproducible_units
+      capAlert.style.display = 'block';
+      if (capMsg) {
+        if (isBoth) {
+          capMsg.textContent =
+            'Can complete ' + fmtN(d.completed_by_delivery) + ' units by delivery date. ' +
+            fmtN(computedShortfall) + ' units cannot be completed in time. ' +
+            'Additionally, raw materials are insufficient — procurement is required.';
+        } else if (isCapacityOnly) {
+          capMsg.textContent =
+            'Can complete ' + fmtN(d.completed_by_delivery) + ' units by delivery date. ' +
+            fmtN(computedShortfall) + ' units cannot be completed in time. ' +
+            'Raw materials are sufficient — only more production time is needed.';
+        } else {
+          capMsg.textContent =
+            'Can complete ' + fmtN(d.completed_by_delivery) + ' units by delivery date. ' +
+            fmtN(computedShortfall) + ' units cannot be completed in time.';
+        }
+      }
+    } else {
+      capAlert.style.display = 'none';
+    }
+  }
+
+  // ── Cost Analysis Tab
+  const tentCostEl = document.getElementById('sb-tent-cost');
+  if (tentCostEl) tentCostEl.textContent = fmtRs(d.total_tentative_cost);
+
+  // Per-component cost breakdown with supplier intelligence
+  const cbEl = document.getElementById('sb-cost-breakdown');
+  if (cbEl && d.components) {
+    const rows = d.components
+      .filter(c => c.tentative_cost > 0)
+      .map(c => {
+        const intel = _deliIntel[c.code] || {};
+        console.log("intel", intel)
+        const fastestSupplier  = intel.fastest      || '—';
+        const fastestDays      = intel.fastest_days  != null ? intel.fastest_days.toFixed(1) + ' days' : '—';
+        const cheapestDays      = intel.cheapest_days  != null ? intel.cheapest_days.toFixed(1) + ' days' : '—';
+        const cheapestSupplier = intel.cheapest      || '—';
+        const cheapestRate     = intel.cheapest_rate != null ? '₹' + intel.cheapest_rate : '—';
+        const fastestRate     = intel.fastest_rate != null ? '₹' + intel.fastest_rate : '—';
+        return `
+        <div style="border:1px solid var(--border);border-radius:6px;padding:12px 14px;margin-bottom:10px;background:rgba(255,255,255,.02);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <div style="font-family:var(--sans);font-size:12px;font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;">${c.code}</div>
+            <div style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--yellow);">${fmtRs(c.tentative_cost)}</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <div style="background:rgba(0,212,154,.06);border:1px solid rgba(0,212,154,.2);border-radius:4px;padding:7px 10px;">
+              <div style="font-family:var(--mono);font-size:9px;color:var(--green);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;">⚡ Fastest</div>
+              <div style="font-family:var(--sans);font-size:11px;font-weight:600;color:var(--text);">${fastestSupplier}</div>
+              <div style="font-family:var(--mono);font-size:10px;color:var(--green);">${fastestRate}</div>
+              <div style="font-family:var(--mono);font-size:10px;color:var(--green);">${fastestDays}</div>
+            </div>
+            <div style="background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.2);border-radius:4px;padding:7px 10px;">
+              <div style="font-family:var(--mono);font-size:9px;color:var(--accent);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;">₹ Cheapest</div>
+              <div style="font-family:var(--sans);font-size:11px;font-weight:600;color:var(--text);">${cheapestSupplier}</div>
+              <div style="font-family:var(--mono);font-size:10px;color:var(--accent);">${cheapestRate}</div>
+              <div style="font-family:var(--mono);font-size:10px;color:var(--accent);">${cheapestDays}</div>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    cbEl.innerHTML = rows || '<div style="font-family:var(--mono);font-size:11px;color:var(--green);padding:8px 0;">✓ No shortfall — all materials available.</div>';
+  }
+}
+
+// ── Wire overlay click to close
+document.addEventListener('DOMContentLoaded', () => {
+  const overlay = document.getElementById('analysis-overlay');
+  if (overlay) overlay.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && _sidebarOpen) closeSidebar();
+  });
+
+  // Auto-open sidebar when qty or date changes and data is ready
+  $('qty') && $('qty').addEventListener('input', () => {
+    if (_lastData) _renderSidebar(_lastData);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  NEXT ORDER SUPPLIER POPUP  (2nd Reorder Qty click — Screenshot 3)
+// ─────────────────────────────────────────────────────────────────
+function openNextOrderSupModal(code, rowIdx) {
+  const intel = _deliIntel[code] || {};
+  const overlay = $('sup-modal-overlay');
+  if (!overlay) return;
+
+  $('sup-modal-title').innerHTML = '⚡ SUPPLIER INTELLIGENCE';
+
+  // Pull current next-order reorder qty from the live cell
+  const reordEl    = $('no-reorder-' + rowIdx);
+  const reordSpan  = reordEl ? reordEl.querySelector('span') : null;
+  const reordQtyTxt = reordSpan ? reordSpan.textContent.trim() : '0';
+  const tcEl       = $('no-tc-' + rowIdx);
+  const tcTxt      = tcEl ? tcEl.textContent.trim() : '₹0';
+  const hasShortfall = reordQtyTxt !== '0' && reordQtyTxt !== '—';
+
+  $('sup-modal-reorder-info').innerHTML =
+    `<span style="color:var(--accent);font-weight:700;">${code}</span>` +
+    ` &nbsp;·&nbsp; Reorder: <strong style="color:${hasShortfall ? 'var(--red)' : 'var(--green)'}">${reordQtyTxt}</strong>` +
+    (tcTxt && tcTxt !== '₹0' && tcTxt !== '—' ? ` &nbsp;·&nbsp; Est. Cost: <strong style="color:var(--yellow)">${tcTxt}</strong>` : '');
+
+  const body   = $('sup-modal-body');
+  const allDiv = $('sup-modal-all');
+
+  if (!intel || !intel.fastest) {
+    body.innerHTML = `<div style="color:var(--muted);font-family:var(--mono);font-size:12px;padding:8px 0;">No supplier data available for this component.</div>`;
+    allDiv.innerHTML = '';
+  } else {
+    const dc = d => d == null ? '' : d < 15 ? 'deli-fast' : d < 18 ? 'deli-medium' : 'deli-slow';
+
+    // Look up rate for fastest and avg_delivery_days for cheapest
+    const fastestEntry2  = intel.all ? intel.all.find(s => s.supplier === intel.fastest)  : null;
+    const cheapestEntry2 = intel.all ? intel.all.find(s => s.supplier === intel.cheapest) : null;
+    const fastestRate2   = fastestEntry2  ? fastestEntry2.rate               : null;
+    const cheapestDays2  = cheapestEntry2 ? cheapestEntry2.avg_delivery_days : null;
+
+    body.innerHTML = `
+      <div class="sup-card fastest">
+        <div class="sup-card-label">⚡ FASTEST DELIVERY</div>
+        <div class="sup-card-name">${intel.fastest || '—'}</div>
+       
+        <div class="sup-card-stat" style="margin-top:6px;">
+          <span class="lbl">RATE</span>
+          <span class="val" style="color:var(--accent)">
+            ${fastestRate2 != null ? '₹' + fastestRate2 : '—'}
+          </span>
+        </div>
+
+         <div class="sup-card-stat">
+          <span class="lbl">AVG DELIVERY</span>
+          <span class="val">
+            ${intel.fastest_days != null ? `<span class="${dc(intel.fastest_days)}">${intel.fastest_days.toFixed(0)} days</span>` : '—'}
+          </span>
+        </div>
+      </div>
+      <div class="sup-card cheapest">
+        <div class="sup-card-label">₹ CHEAPEST RATE</div>
+        <div class="sup-card-name">${intel.cheapest || '—'}</div>
+        <div class="sup-card-stat">
+          <span class="lbl">RATE</span>
+          <span class="val" style="color:var(--accent)">${intel.cheapest_rate != null ? '₹' + intel.cheapest_rate : '—'}</span>
+        </div>
+        <div class="sup-card-stat" style="margin-top:6px;">
+          <span class="lbl">AVG DELIVERY</span>
+          <span class="val">
+            ${cheapestDays2 != null ? `<span class="${dc(cheapestDays2)}">${cheapestDays2.toFixed(0)} days</span>` : '—'}
+          </span>
+        </div>
+      </div>`;
+
+    // Supplier table hidden — cards contain all needed info
+    allDiv.innerHTML = '';
+  }
+
+  overlay.classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function toggleSupBreakdown() {
+  const body   = document.getElementById('sup-breakdown-body');
+  const icon   = document.getElementById('sup-toggle-icon');
+  const hidden = body.style.display === 'none';
+  body.style.display = hidden ? 'block' : 'none';
+  icon.textContent   = hidden ? '▼ Hide' : '▶ Show';
+}
+
+// ─────────────────────────────────────────────────────────────────
+//  INVENTORY OVERRIDE (Dynamic Linking)
+// ─────────────────────────────────────────────────────────────────
+function toggleInvOverride() {
+  const body = document.getElementById('inv-ovr-body');
+  const icon = document.getElementById('inv-ovr-toggle-icon');
+  const hidden = body.style.display === 'none';
+  body.style.display = hidden ? 'block' : 'none';
+  icon.textContent   = hidden ? '▼ Hide' : '▶ Show';
+}
+
+function updateInvDelta(idx, newVal, origVal) {
+  const deltaEl = document.getElementById('inv-delta-' + idx);
+  if (!deltaEl) return;
+  const diff = parseFloat(newVal) - parseFloat(origVal);
+  if (diff === 0 || isNaN(diff)) {
+    deltaEl.textContent = '±0';
+    deltaEl.className = 'inv-ovr-delta neu';
+  } else if (diff < 0) {
+    deltaEl.textContent = fmtN(diff);
+    deltaEl.className = 'inv-ovr-delta neg';
+  } else {
+    deltaEl.textContent = '+' + fmtN(diff);
+    deltaEl.className = 'inv-ovr-delta pos';
+  }
+}
+
+function applyInvOverride() {
+  // Collect overrides from all inputs
+  const overrides = {};
+  document.querySelectorAll('.inv-ovr-input').forEach(inp => {
+    const code = inp.dataset.code;
+    const orig = parseFloat(inp.dataset.orig);
+    const val  = parseFloat(inp.value);
+    if (!isNaN(val) && val !== orig) {
+      overrides[code] = val;
+    }
+  });
+
+  const badge = document.getElementById('inv-ovr-active-badge');
+  const resultBar = document.getElementById('inv-ovr-result-bar');
+
+  if (Object.keys(overrides).length === 0) {
+    // No changes — just reset display
+    if (badge) badge.classList.remove('visible');
+    resultBar.style.display = 'none';
+    return;
+  }
+
+  $('loader').classList.add('active');
+
+  fetch('/api/update_inventory', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      overrides,
+      qty:      parseInt($('qty').value),
+      man_day:  parseInt($('man-day').value),
+      del_date: $('po-date').value,
+    })
+  })
+  .then(r => r.json())
+  .then(res => {
+    $('loader').classList.remove('active');
+    if (res.status !== 'ok') { alert('Override error: ' + res.message); return; }
+
+    const d = res.data;
+
+    // ── Update main dashboard tables with overridden data
+    updateDashboard(d);
+
+    // ── Show override result bar
+    resultBar.style.display = 'flex';
+    document.getElementById('ovr-producible').textContent  = fmtN(d.overall_producible);
+    document.getElementById('ovr-unproducible').textContent = fmtN(d.overall_unproducible);
+    document.getElementById('ovr-exp-date').textContent     = d.expected_delivery_date_fmt;
+
+    const statusEl = document.getElementById('ovr-status');
+    if (d.traffic_light === 'green') {
+      statusEl.textContent = '✓ Feasible';
+      statusEl.style.color = 'var(--green)';
+    } else if (d.traffic_light === 'yellow') {
+      statusEl.textContent = '⚠ Capacity Shortfall';
+      statusEl.style.color = 'var(--yellow)';
+    } else {
+      statusEl.textContent = '✕ Material Shortfall';
+      statusEl.style.color = 'var(--red)';
+    }
+
+    // ── Flash Unproducible / Avail columns to draw attention
+    if (badge) badge.classList.add('visible');
+    showToast();
+  })
+  .catch(e => { console.error(e); $('loader').classList.remove('active'); });
+}
+
+function resetInvOverride() {
+  // Reset all inputs to their original values
+  document.querySelectorAll('.inv-ovr-input').forEach((inp, idx) => {
+    inp.value = parseFloat(inp.dataset.orig);
+    updateInvDelta(idx, inp.value, inp.dataset.orig);
+  });
+
+  const badge = document.getElementById('inv-ovr-active-badge');
+  if (badge) badge.classList.remove('visible');
+  document.getElementById('inv-ovr-result-bar').style.display = 'none';
+
+  // Re-run main recalc to restore original results
+  recalculate();
+}
+
+let debounce;
+function recalculate() {
+  $('loader').classList.add('active');
+  fetch('/api/calculate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      qty:        parseInt($('qty').value),
+      man_day:    parseInt($('man-day').value),
+      del_date:   $('po-date').value,
+      // start_date intentionally omitted — T+1 is computed backend-only (Hush Rule)
+    })
+  })
+  .then(r => r.json())
+  .then(res => {
+    if (res.status !== 'ok') {  return; }
+    updateDashboard(res.data);
+    $('loader').classList.remove('active');
+    showToast();
+  })
+  .catch(e => { console.error(e); $('loader').classList.remove('active'); });
+}
+
+function showToast() {
+  const t = $('toast');
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1200);
+}
+
+function updateDashboard(d) {
+  _lastData = d;  // keep latest data for sidebar
+  if (_sidebarOpen) _renderSidebar(d);
+  const qty_ordered = d.qty_ordered;
+
+  const setEl = (id, val, cls) => {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = val;
+    el.className = 'snap-val ' + (cls || '');
+  };
+
+  // KPI bar removed — metrics live in sidebar Analysis panel
+
+  // Expected delivery date — in control bar badge only
+  const expBadge = $('exp-date-display');
+  if (expBadge) {
+    expBadge.textContent = d.expected_delivery_date_fmt + (d.order_feasible_by_delivery ? '' : ' ⚠ Over Run');
+    expBadge.className = 'exp-date-val ' + (d.order_feasible_by_delivery ? 'feasible' : 'infeasible');
+  }
+
+  // Component Analysis table + tfoot total
+  $('comp-tbody').innerHTML = d.components.map((c, i) => `
+    <tr data-code="${c.code}" data-bom="${c.bom}" data-remaining="${c.stock_remaining}" data-rate="${c.rate}" data-uom="${c.uom}">
+      <td class="name th-component">${c.code}</td>
+      <td class="avail-qty-cell${availHighlighted ? ' col-highlight' : ''}">${fmtN(c.avail)}</td>
+      <td>${c.bom} ${c.uom}</td>
+      <td class="${c.stock_remaining > 0 ? 'pos' : 'neg'}">${fmtN(c.stock_remaining)}</td>
+      <td class="${c.reorder_qty > 0 ? 'neg' : ''}">${fmtN(c.reorder_qty)}</td>
+      <td class="th-divider">${badge(c.risk_status)}</td>
+      <td class="col-next" id="no-rem-${i}"><span class="zero-val">—</span></td>
+      <td class="col-next" id="no-reorder-${i}"><span class="zero-val">—</span></td>
+      <td class="col-next no-tc-cell" id="no-tc-${i}"><span class="zero-val">—</span></td>
+      <td class="col-next" id="no-risk-${i}" data-code="${c.code}"><span class="zero-val">—</span></td>
+    </tr>`).join('');
+
+  // Update comp tfoot total
+  const compTentTotal = $('comp-tent-total');
+  if (compTentTotal) compTentTotal.textContent = fmtRs(d.total_tentative_cost);
+
+  // ── Capture remaining stock for Next Order Planning
+  _latestRemaining = {};
+  d.components.forEach(c => { _latestRemaining[c.code] = c.stock_remaining; });
+  _latestManDay = d.items_per_day || parseInt($('man-day').value) || 1000;
+  // Auto-refresh next order table whenever main calc updates
+  recalcNextOrder();
+
+  // // ── Components Order Qty table (qty without investment)
+  // const qrTbody = $('qr-tbody');
+  // if (qrTbody) {
+  //   qrTbody.innerHTML = d.components.map(c => `
+  //     <tr>
+  //       <td class="name">${c.code}</td>
+  //       <td>${fmtN(c.stock_remaining)}</td>
+  //       <td>${c.bom} ${c.uom}</td>
+  //       <td class="pos">${fmtN(c.units_from_remaining)}</td>
+  //       <td><strong style="color:var(--accent)">${fmtN(d.qty_without_investment)}</strong></td>
+  //     </tr>`).join('');
+  // }
+
+  // ── COMMENTED OUT: yab-tbody update (MINIMUM INVESTMENT table hidden)
+  // $('yab-tbody').innerHTML = d.components.map(c => `...`).join('');
+  // const yabTentTotal = $('yab-tent-total');
+  // if (yabTentTotal) yabTentTotal.textContent = fmtRs(d.next_order_total_cost);
+
+  // Supplier Breakdown table
+  let lastCode = null;
+  $('sup-tbody').innerHTML = d.suppliers.map(s => {
+    let rows = '';
+    if (s.code !== lastCode) {
+      rows += `<tr class="sup-group-header"><td colspan="7">${s.code}</td></tr>`;
+      lastCode = s.code;
+    }
+    const days = s.avg_delivery_days;
+    const deliCls = days === null || days === undefined ? '' : days < 15 ? 'deli-fast' : days < 18 ? 'deli-medium' : 'deli-slow';
+    const deliTxt = days !== null && days !== undefined ? `<span class="${deliCls}">${days.toFixed(1)}d</span>` : '—';
+    const arrivalTxt = days !== null && days !== undefined ? (() => {
+      const arr = new Date(); arr.setDate(arr.getDate() + Math.round(days));
+      return `<span class="${deliCls}" style="font-size:11px">${arr.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}</span>`;
+    })() : '—';
+    rows += `
+      <tr class="sup-sub-row">
+        <td>↳ ${s.supplier}</td>
+        <td>₹${s.rate}</td>
+        <td class="${s.reorder > 0 ? 'neg' : 'pos'}">${fmtN(s.reorder)}</td>
+        <td class="${s.tent_cost > 0 ? 'warn' : ''}">${fmtRs(s.tent_cost)}</td>
+        <td class="deli-cell">${deliTxt}</td>
+        <td class="deli-cell">${arrivalTxt}</td>
+        <td>${badge(s.risk)}</td>
+      </tr>`;
+    return rows;
+  }).join('');
+}
+</script>
+
+<script>
+// ── Seed _latestRemaining from server-rendered data on first page load
+// so the Next Order table is immediately populated without needing a recalc.
+// NOTE: This block uses Jinja2 template syntax and must be served by Flask.
+try {
+(function() {
+  // stock_remaining per component — used as avail_next in Next Order Planning
+  const serverRemaining = {
+    {% for c in data.components %}
+    {{ c.code | tojson }}: {{ c.stock_remaining }},
+    {% endfor %}
+  };
+  _latestRemaining = serverRemaining;
+  _latestManDay    = {{ data.items_per_day }};
+  // Seed sidebar with server-rendered data on first load
+  _lastData = {
+    qty_ordered:            {{ data.qty_ordered }},
+    overall_producible:     {{ data.overall_producible }},
+    unproducible_units:     {{ data.unproducible_units }},
+    completed_by_delivery:  {{ data.completed_by_delivery }},
+    expected_delivery_date_fmt: {{ data.expected_delivery_date_fmt | tojson }},
+    total_tentative_cost:   {{ data.total_tentative_cost }},
+    capacity_shortfall:     {{ 'true' if data.capacity_shortfall else 'false' }},
+    material_shortfall:     {{ 'true' if data.material_shortfall else 'false' }},
+    both_shortfall:         {{ 'true' if data.both_shortfall else 'false' }},
+    traffic_light:          {{ data.traffic_light | tojson }},
+    components: [
+      {% for c in data.components %}
+      { code: {{ c.code | tojson }}, tentative_cost: {{ c.tentative_cost }} },
+      {% endfor %}
+    ],
+  };
+
+  // ── Seed _deliIntel for supplier popup modal
+  // { itemCode: { fastest, fastest_days, cheapest, cheapest_rate, all:[{supplier,rate,avg_delivery_days}] } }
+  _deliIntel = {};
+  {% for item, info in deli_intel.items() %}
+  {
+  const code = {{ item | tojson }};
+    _deliIntel[code] = {
+      fastest:       {{ info.fastest | tojson }},
+      fastest_days:  {{ info.fastest_days if info.fastest_days is not none else 'null' }},
+      cheapest_days:  {{ info.cheapest_days if info.cheapest_days is not none else 'null' }},
+      cheapest:      {{ info.cheapest | tojson }},
+      cheapest_rate: {{ info.cheapest_rate if info.cheapest_rate is not none else 'null' }},
+      fastest_rate: {{ info.fastest_rate if info.fastest_rate is not none else 'null' }},
+      all: [
+        {% for s in data.suppliers if s.code == item %}
+        { supplier: {{ s.supplier | tojson }}, rate: {{ s.rate }}, avg_delivery_days: {{ s.avg_delivery_days if s.avg_delivery_days is not none else 'null' }} },
+        {% endfor %}
+      ],
+    };
+  }
+  {% endfor %}
+})();
+} catch(e) {
+  console.warn('[BOM] Jinja seed skipped (static file mode):', e.message);
+}
+
+// ── Fill Est. Arrival dates for server-rendered delivery day spans
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-days]').forEach(el => {
+    const days = parseFloat(el.dataset.days);
+    if (!isNaN(days)) {
+      const arr = new Date();
+      arr.setDate(arr.getDate() + Math.round(days));
+      el.textContent = arr.toLocaleDateString('en-IN', {day:'2-digit', month:'short', year:'numeric'});
+    }
+  });
+  // Start Date (T+1) is backend-only — no UI field to set (Hush Rule)
+
+  // On first load: seed next-order cols with current remaining (next-order-qty = 0)
+  const rows0 = document.querySelectorAll('#comp-tbody tr');
+  rows0.forEach((row, i) => {
+    const remVal = parseFloat(row.dataset.remaining || 0);
+    const remEl  = document.getElementById('no-rem-' + i);
+    if (remEl) { remEl.textContent = fmtN(remVal); remEl.className = 'col-next ' + (remVal > 0 ? 'pos' : 'neg'); }
+    // seed reorder — plain, no popup (popup is on risk status cell only when reorder > 0)
+    const reordEl = document.getElementById('no-reorder-' + i);
+    if (reordEl) { reordEl.innerHTML = '<span class="pos">0</span>'; reordEl.className = 'col-next'; reordEl.onclick = null; }
+    const riskEl = document.getElementById('no-risk-' + i);
+    if (riskEl) { riskEl.innerHTML = badge('STOCK OK'); riskEl.className = 'col-next'; riskEl.onclick = null; }
+    const tcEl = document.getElementById('no-tc-' + i);
+    if (tcEl) { tcEl.textContent = '₹0'; }
+  });
+  recalcNextOrder();
+});
+</script>
+<!-- SUPPLIER POPUP MODAL -->
+<div id="sup-modal-overlay">
+  <div id="sup-modal" role="dialog" aria-modal="true">
+    <div id="sup-modal-header">
+      <span id="sup-modal-title">⚡ Supplier Intelligence</span>
+      <button id="sup-modal-close" onclick="closeSupModal()" aria-label="Close">×</button>
+    </div>
+    <div id="sup-modal-reorder-info"></div>
+    <div id="sup-modal-body">
+      <!-- fastest + cheapest cards injected by JS -->
+    </div>
+    <div id="sup-modal-all">
+      <!-- full supplier table injected by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- ── CHART ANALYTICS JS (3 Graphs) ──────────────────────────────── -->
+<script>
+// ════════════════════════════════════════════════════════════════
+//  SHARED SETUP
+// ════════════════════════════════════════════════════════════════
+function toggleChartPanel() {
+  var body = document.getElementById('chart-panel-body');
+  var icon = document.getElementById('chart-toggle-icon');
+  var isOpen = body.classList.toggle('open');
+  icon.textContent = isOpen ? '▼ Hide' : '▶ Show';
+  if (isOpen && _lastData) setTimeout(function(){ renderAllGraphs(); }, 40);
+}
+
+Chart.defaults.color          = '#6b7694';
+Chart.defaults.borderColor    = '#1e2538';
+Chart.defaults.font.family    = "'IBM Plex Mono', monospace";
+Chart.defaults.font.size      = 12;
+
+// Register datalabels plugin globally
+if (typeof ChartDataLabels !== 'undefined') {
+  Chart.register(ChartDataLabels);
+}
+
+var TTIP = {
+  backgroundColor:'#111520', borderColor:'#1e2538', borderWidth:1,
+  titleColor:'#dde1ee', bodyColor:'#6b7694', padding:10,
+  titleFont:{family:"'IBM Plex Mono',monospace", weight:'bold', size:11},
+  bodyFont: {family:"'IBM Plex Mono',monospace", size:10},
+};
+
+var _gc = {};
+function mkChart(id, type, data, opts) {
+  var el = document.getElementById(id); if (!el) return;
+  if (_gc[id]) { _gc[id].destroy(); delete _gc[id]; }
+  _gc[id] = new Chart(el, {type:type, data:data, options:opts});
+}
+
+// Risk colours
+function riskBg(r, a) {
+  a = a === undefined ? 0.9 : a;
+  return r==='STOCK OK'  ? 'rgba(0,212,154,'+a+')' :
+         r==='LOW STOCK' ? 'rgba(255,209,102,'+a+')' :
+         r==='REORDER'   ? 'rgba(255,71,87,'+a+')' :
+                           'rgba(107,114,128,'+a+')';
+}
+function riskBorder(r) {
+  return r==='STOCK OK'  ? 'rgba(0,212,154,1)' :
+         r==='LOW STOCK' ? 'rgba(255,209,102,1)' :
+         r==='REORDER'   ? 'rgba(255,71,87,1)' :
+                           'rgba(107,114,128,1)';
+}
+
+var REORDER_D = 7, LOW_D = 10;
+function daysOf(rem, md, bom) { var d = md*bom; return d>0 ? rem/d : 0; }
+
+// Short label helper
+function lbl(code) { return code.length > 13 ? code.slice(0,12)+'…' : code; }
+
+// Fmt helpers
+function fmtK(v) { return v >= 1000 ? (v/1000).toFixed(1)+'K' : Math.round(v).toString(); }
+
+// State
+var _latestNextRows = null;   // rows from /api/next_order  (null when next order qty = 0)
+var _latestCurData  = null;   // last full data from /api/calculate
+var _lastAvailSnapshot = null; // stringified avail values — Graph 2 only redraws when this changes
+
+// Pie colour palette — distinct per component, consistent
+var PIE_PALETTE = [
+  'rgba(0,229,255,.85)',   'rgba(255,209,102,.85)', 'rgba(0,212,154,.85)',
+  'rgba(255,107,53,.85)',  'rgba(156,136,255,.85)', 'rgba(77,209,55,.85)',
+  'rgba(253,121,168,.85)', 'rgba(108,92,231,.85)',  'rgba(253,203,110,.85)',
+  'rgba(0,184,148,.85)',
+];
+
+// ════════════════════════════════════════════════════════════════
+//  GRAPH 1 — Diverging bar: Remaining (green, top) + Utilised (orange, bottom)
+//
+//  Logic:
+//   • next_order_qty = 0 (or empty)  → show CURRENT order only
+//       remaining  = stock_remaining (after current qty to manufacture)
+//       utilised   = -(qty * bom) capped at avail
+//   • next_order_qty > 0             → show AGGREGATED (current + next)
+//       remaining  = stock_after from next_order rows (after both orders)
+//       utilised   = -(total consumed across both orders) = avail - stock_after
+//   NO reorder bar.
+// ════════════════════════════════════════════════════════════════
+function buildGraph1(curData, nextRows) {
+  var comps   = curData.components;
+  var qty     = curData.qty_ordered;
+  var noQty   = parseInt(document.getElementById('next-order-qty').value) || 0;
+  var useNext = nextRows && nextRows.length > 0 && noQty > 0;
+
+  var modeLabel = useNext
+    ? 'Next Order · Aggregated (Current + Next) · Next Qty: ' + fmtK(noQty)
+    : 'Current Order · Qty to Manufacture: ' + fmtK(qty);
+
+  var titleEl = document.getElementById('g1-title');
+  if (titleEl) titleEl.textContent = modeLabel;
+
+  var labels = comps.map(function(c){ return lbl(c.code); });
+
+  var utilisedArr  = [];
+  var remainingArr = [];
+  var shortfallArr = [];
+
+  if (useNext) {
+    var nextMap2 = {};
+    nextRows.forEach(function(r){ nextMap2[r.code] = r; });
+    comps.forEach(function(c) {
+      var avail   = c.avail || 0;
+      var totalQty = qty + noQty;
+      var needed  = totalQty * c.bom;
+      utilisedArr.push(Math.min(avail, needed));
+      remainingArr.push(Math.max(0, avail - needed));
+      shortfallArr.push(-Math.max(0, needed - avail));
+    });
+  } else {
+    comps.forEach(function(c) {
+      var avail  = c.avail || 0;
+      var needed = qty * c.bom;
+      utilisedArr.push(Math.min(avail, needed));
+      remainingArr.push(Math.max(0, avail - needed));
+      shortfallArr.push(-Math.max(0, needed - avail));
+    });
+  }
+
+  var datasets2 = [
+    { label: 'Shortfall (Insufficient Stock)', data: shortfallArr,
+      backgroundColor:'rgba(255,71,87,0.85)', borderColor:'rgba(255,71,87,1)', borderWidth:1.5, stack:'s1',
+      borderRadius:{ bottomLeft:4, bottomRight:4, topLeft:0, topRight:0 } },
+    { label: 'Utilised in Manufacture', data: utilisedArr,
+      backgroundColor:'rgba(255,209,102,0.88)', borderColor:'rgba(255,209,102,1)', borderWidth:1.5, stack:'s1' },
+    { label: 'Remaining Stock', data: remainingArr,
+      backgroundColor:'rgba(0,212,154,0.85)', borderColor:'rgba(0,212,154,1)', borderWidth:1.5, stack:'s1',
+      borderRadius:{ topLeft:4, topRight:4, bottomLeft:0, bottomRight:0 } },
+  ];
+
+  mkChart('gc-g1', 'bar', { labels: labels, datasets: datasets2 }, {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      datalabels: { display: false },
+      legend: { display: true, position:'top',
+        labels:{ color:'#c0c8e0', font:{size:13, family:"'IBM Plex Sans',sans-serif"}, boxWidth:14, boxHeight:14,
+          generateLabels: function() {
+            return [
+              { text: 'Remaining Stock',              fillStyle:'rgba(0,212,154,0.85)',   strokeStyle:'rgba(0,212,154,1)',   lineWidth:1, fontColor:'#fff' },
+              { text: 'Utilised in Manufacture',      fillStyle:'rgba(255,209,102,0.88)', strokeStyle:'rgba(255,209,102,1)', lineWidth:1, fontColor:'#fff' },
+              { text: 'Shortfall (below axis = red)', fillStyle:'rgba(255,71,87,0.85)',   strokeStyle:'rgba(255,71,87,1)',   lineWidth:1, fontColor:'#fff' },
+            ];
+          }
+        }
+      },
+      tooltip: { backgroundColor:'#111520', borderColor:'#1e2538', borderWidth:1,
+        titleColor:'#dde1ee', bodyColor:'#6b7694', padding:10,
+        titleFont:{family:"'IBM Plex Sans',sans-serif", weight:'bold', size:13},
+        bodyFont:{family:"'IBM Plex Sans',sans-serif", size:12},
+        callbacks: {
+          label: function(ctx) {
+            var v = Math.abs(ctx.parsed.y);
+            if (v === 0) return null;
+            return ' ' + ctx.dataset.label + ': ' + Math.round(v).toLocaleString('en-IN');
+          }
+        }
+      }
+    },
+    scales: {
+      x: { stacked: true, grid:{color:'rgba(30,37,56,.5)'}, ticks:{color:'#fff', font:{size:12}} },
+      y: {
+        stacked: true,
+        grid:{
+          color: function(ctx2){ return ctx2.tick.value === 0 ? 'rgba(255,255,255,0.4)' : 'rgba(30,37,56,.5)'; },
+          lineWidth: function(ctx2){ return ctx2.tick.value === 0 ? 2 : 1; }
+        },
+        ticks:{ color:'#fff', font:{size:12}, callback: function(v){ return fmtK(Math.abs(v)); } }
+      }
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GRAPH 2 — Single Pie: RAW AVAILABLE INVENTORY proportion (Level 1)
+//
+//  Strictly uses c.avail — the raw available qty from the inventory.
+//  Only redraws when avail values actually change (inventory override).
+//  Qty to Manufacture, Next Order, Items/Day — none of these affect it.
+// ════════════════════════════════════════════════════════════════
+function buildGraph2(curData) {
+  var comps      = curData.components;
+  var labels     = comps.map(function(c){ return lbl(c.code); });
+  var availData  = comps.map(function(c){ return Math.max(0, c.avail || 0); });
+  var totalAvail = availData.reduce(function(s,v){ return s+v; }, 0);
+
+  mkChart('gc-g2-cur', 'pie', {
+    labels: labels,
+    datasets: [{
+      data: availData,
+      backgroundColor: PIE_PALETTE.slice(0, comps.length),
+      borderColor: '#0b0d12', borderWidth: 2, hoverOffset: 14,
+    }]
+  }, {
+    responsive: true, maintainAspectRatio: true,
+    plugins: {
+      datalabels: {
+        display: function(ctx) {
+          var val = ctx.dataset.data[ctx.dataIndex];
+          var pct = totalAvail > 0 ? (val / totalAvail * 100) : 0;
+          return pct >= 4; // hide labels on tiny slices
+        },
+        color: '#ffffff',
+        font: { family: "'IBM Plex Mono', monospace", size: 11, weight: '700' },
+        textShadowBlur: 4,
+        textShadowColor: 'rgba(0,0,0,0.8)',
+        formatter: function(value, ctx) {
+          var pct = totalAvail > 0 ? (value / totalAvail * 100).toFixed(1) : '0';
+          return ctx.chart.data.labels[ctx.dataIndex] + '\n' + pct + '%';
+        },
+        anchor: 'center',
+        align: 'center',
+        textAlign: 'center',
+        clamp: true,
+      },
+      legend: {
+        display: true, position: 'right',
+        labels: { color:'#ffcc00', font:{size:13, family:"'IBM Plex Sans',sans-serif"}, boxWidth:14, boxHeight:14, padding:16,
+          generateLabels: function(chart) {
+            var ds = chart.data.datasets[0];
+            return chart.data.labels.map(function(l, i) {
+              var qty = ds.data[i];
+              var pct = totalAvail > 0 ? (qty/totalAvail*100).toFixed(1) : '0';
+              return {
+                text: l + '  ' + pct + '%  (' + Math.round(qty).toLocaleString('en-IN') + ')',
+                fontColor: '#fff',
+                fillStyle: ds.backgroundColor[i],
+                strokeStyle: '#0b0d12',
+                lineWidth: 2,
+                index: i
+              };
+            });
+          }
+        }
+      },
+      tooltip: { backgroundColor:'#111520', borderColor:'#1e2538', borderWidth:1,
+        titleColor:'#dde1ee', bodyColor:'#6b7694', padding:10,
+        titleFont:{family:"'IBM Plex Sans',sans-serif", weight:'bold', size:13},
+        bodyFont:{family:"'IBM Plex Sans',sans-serif", size:12},
+        callbacks: {
+          label: function(ctx) {
+            var qty = ctx.parsed;
+            var pct = totalAvail > 0 ? (qty/totalAvail*100).toFixed(1) : '0';
+            return [
+              ' Avail Qty: ' + Math.round(qty).toLocaleString('en-IN'),
+              ' Share: ' + pct + '%'
+            ];
+          }
+        }
+      }
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  GRAPH 3 — Days of Stock Remaining (horizontal bar)
+//
+//  Single chart with up to 2 datasets:
+//   Dataset 1 — Current inventory days (always shown when qty-to-mfg entered)
+//   Dataset 2 — Next order days (shown ONLY when next_order_qty > 0)
+//
+//  Each bar is coloured by risk status (green/yellow/red).
+//  Next order bars use the same colour at 50% opacity.
+//  Threshold lines at 7d (REORDER) and 10d (LOW STOCK).
+// ════════════════════════════════════════════════════════════════
+function buildGraph3(curData, nextRows) {
+  var comps = curData.components;
+  var md    = curData.items_per_day || parseInt(document.getElementById('man-day').value) || 1000;
+  var noQty = parseInt(document.getElementById('next-order-qty').value) || 0;
+
+  var labels  = comps.map(function(c){ return lbl(c.code); });
+
+  var curDays = comps.map(function(c){
+    return +Math.min(daysOf(Math.max(0, c.stock_remaining), md, c.bom), 90).toFixed(1);
+  });
+  var curRisk = comps.map(function(c){ return c.risk_status; });
+
+  // Next order dataset only if next_order_qty > 0 AND rows are available
+  var useNext = nextRows && nextRows.length > 0 && noQty > 0;
+  var nextMap = {};
+  if (useNext) nextRows.forEach(function(r){ nextMap[r.code] = r; });
+
+  var nextDays = [];
+  var nextRisk = [];
+  if (useNext) {
+    nextDays = comps.map(function(c){
+      var nr = nextMap[c.code];
+      return nr ? +Math.min(daysOf(Math.max(0, nr.stock_after), md, c.bom), 90).toFixed(1) : 0;
+    });
+    nextRisk = comps.map(function(c){
+      var nr = nextMap[c.code]; return nr ? nr.risk : 'STOCK OK';
+    });
+  }
+
+  var curBg     = curRisk.map(function(r){ return riskBg(r, 0.9); });
+  var curBorder = curRisk.map(function(r){ return riskBorder(r); });
+  var nextBg    = nextRisk.map(function(r){ return riskBg(r, 0.45); });
+  var nextBrdr  = nextRisk.map(function(r){ return riskBorder(r); });
+
+  var datasets = [{
+    label: 'Current Inventory — Days of Stock',
+    data:  curDays,
+    backgroundColor: curBg,
+    borderColor:     curBorder,
+    borderWidth: 1.5, borderRadius: 3,
+  }];
+
+  if (useNext) {
+    datasets.push({
+      label: 'Next Order — Days of Stock (after)',
+      data:  nextDays,
+      backgroundColor: nextBg,
+      borderColor:     nextBrdr,
+      borderWidth: 1.5, borderRadius: 3,
+    });
+  }
+
+  mkChart('gc-g3', 'bar', { labels: labels, datasets: datasets }, {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        display: true, position: 'top',
+        labels: {
+          color: '#ff0000', font: {size: 12, family: "'IBM Plex Sans',sans-serif"}, boxWidth: 14, boxHeight: 14,
+          generateLabels: function() {
+            var items = [];
+            items.push({ text: 'Current — STOCK OK',         fillStyle:'rgba(0,212,154,.9)',   strokeStyle:'rgba(0,212,154,1)',   lineWidth:1, fontColor: '#fff' });
+            items.push({ text: 'Current — LOW STOCK',        fillStyle:'rgba(255,209,102,.9)', strokeStyle:'rgba(255,209,102,1)', lineWidth:1, fontColor: '#fff' });
+            items.push({ text: 'Current — REORDER',          fillStyle:'rgba(255,71,87,.9)',   strokeStyle:'rgba(255,71,87,1)',   lineWidth:1, fontColor: '#fff' });
+            if (useNext) {
+              items.push({ text: 'Next Order (lighter, same risk colour)', fillStyle:'rgba(107,114,128,.45)', strokeStyle:'rgba(107,114,128,.7)', lineWidth:1, fontColor: '#fff' });
+            }
+            return items;
+          }
+        }
+      },
+      tooltip: { backgroundColor:'#111520', borderColor:'#1e2538', borderWidth:1,
+        titleColor:'#dde1ee', bodyColor:'white', padding:10,
+        titleFont:{family:"'IBM Plex Sans',sans-serif", weight:'bold', size:13},
+        bodyFont:{family:"'IBM Plex Sans',sans-serif", size:12},
+        callbacks: {
+          label: function(ctx) {
+            var d = ctx.parsed.x;
+            var risk = ctx.datasetIndex === 0 ? curRisk[ctx.dataIndex] : nextRisk[ctx.dataIndex];
+            var label = ctx.datasetIndex === 0 ? 'Current' : 'After Next Order';
+            return [' ' + label + ': ' + d.toFixed(1) + ' days', ' Risk: ' + risk];
+          }
+        }
+      },
+      datalabels: { display: false }
+    },
+    scales: {
+      x: {
+        grid: {color:'rgba(30,37,56,.5)'},
+        ticks: {color:'#fff', font:{size:12}},
+        min: 0, max: 90,
+      },
+      y: {
+        grid: {color:'rgba(30,37,56,.3)'},
+        ticks: {color:'#fff', font:{size:12, family:"'IBM Plex Sans',sans-serif"}}
+      }
+    }
+  });
+
+  // Draw threshold lines on canvas after chart renders
+  setTimeout(function() {
+    var chart = _gc['gc-g3'];
+    if (!chart) return;
+    var ctx2     = chart.ctx;
+    var xReorder = chart.scales.x.getPixelForValue(REORDER_D);
+    var xLow     = chart.scales.x.getPixelForValue(LOW_D);
+    var top      = chart.chartArea.top;
+    var bottom   = chart.chartArea.bottom;
+
+    ctx2.save();
+    // 7d reorder line — red dashed
+    ctx2.beginPath();
+    ctx2.setLineDash([5,4]);
+    ctx2.strokeStyle = 'rgba(255,71,87,0.75)';
+    ctx2.lineWidth = 1.5;
+    ctx2.moveTo(xReorder, top);
+    ctx2.lineTo(xReorder, bottom);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.fillStyle = 'rgba(255,71,87,0.9)';
+    ctx2.font = '9px IBM Plex Mono, monospace';
+    ctx2.fillText('7d', xReorder + 3, top + 10);
+
+    // 10d low stock line — yellow dashed
+    ctx2.beginPath();
+    ctx2.setLineDash([5,4]);
+    ctx2.strokeStyle = 'rgba(255,209,102,0.75)';
+    ctx2.lineWidth = 1.5;
+    ctx2.moveTo(xLow, top);
+    ctx2.lineTo(xLow, bottom);
+    ctx2.stroke();
+    ctx2.setLineDash([]);
+    ctx2.fillStyle = 'rgba(255,209,102,0.9)';
+    ctx2.fillText('10d', xLow + 3, top + 10);
+
+    ctx2.restore();
+  }, 80);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  RENDER ALL — called whenever either input changes
+// ════════════════════════════════════════════════════════════════
+function renderAllGraphs(forceGraph2) {
+  if (!document.getElementById('chart-panel-body').classList.contains('open')) return;
+  if (!_latestCurData) return;
+  buildGraph1(_latestCurData, _latestNextRows);
+
+  // Graph 2 only redraws when the actual avail inventory has changed
+  var currentAvailSnapshot = _latestCurData.components.map(function(c){ return c.code + ':' + c.avail; }).join('|');
+  if (forceGraph2 || _lastAvailSnapshot === null || currentAvailSnapshot !== _lastAvailSnapshot) {
+    _lastAvailSnapshot = currentAvailSnapshot;
+    buildGraph2(_latestCurData);
+  }
+
+  buildGraph3(_latestCurData, _latestNextRows);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  HOOKS — patch updateDashboard + _renderNextOrder
+// ════════════════════════════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', function() {
+  var origUD = window.updateDashboard;
+  if (origUD) {
+    window.updateDashboard = function(d) {
+      origUD(d);
+      _latestCurData = d;
+      setTimeout(function(){ renderAllGraphs(false); }, 50);
+    };
+  }
+
+  var origNO = window._renderNextOrder;
+  if (origNO) {
+    window._renderNextOrder = function(d) {
+      origNO(d);
+      _latestNextRows = (d && d.rows) ? d.rows : null;
+      setTimeout(function(){ renderAllGraphs(false); }, 50);
+    };
+  }
+
+  // Patch _doNextOrder so when next-order-qty is cleared/set to 0,
+  // we clear _latestNextRows and re-render graphs accordingly.
+  var origDoNO = window._doNextOrder;
+  if (origDoNO) {
+    window._doNextOrder = function() {
+      var nqEl = document.getElementById('next-order-qty');
+      var nq = nqEl ? (parseInt(nqEl.value) || 0) : 0;
+      if (nq <= 0) {
+        _latestNextRows = null;
+        setTimeout(function(){ renderAllGraphs(false); }, 50);
+      }
+      origDoNO();
+    };
+  }
+});
+</script>
+
+</body>
+</html>
